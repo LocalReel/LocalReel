@@ -1,5 +1,12 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- One product, two shapes.
+
+       "Desktop window" is a feature of this package, not a second product:
+       deselecting it installs the server, tray icon and browser UI only, and the
+       same package can add it later from Apps & Features -> Modify. Until 0.5.8
+       this was two MSIs with two UpgradeCodes that had to replace each other,
+       which is where most of the installer complexity (and its bugs) lived. -->
   <Package
       Name="$(var.ProductName)"
       Manufacturer="LocalReel"
@@ -8,44 +15,50 @@
       Scope="perUser"
       Compressed="yes">
 
+    <!-- Upgrades within this package. -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of LocalReel is already installed." />
-    <!-- Two editions ship: a server-only package and one that also installs the
-         desktop shell. They are separate products (different UpgradeCodes) with
-         the same install folder, so this entry lets either edition remove the
-         other before installing — switching must not leave two "LocalReel"
-         entries in Apps & Features pointing at one directory. -->
-    <Upgrade Id="$(var.OtherUpgradeCode)">
-      <UpgradeVersion Minimum="0.0.0" OnlyDetect="no" Property="OTHEREDITIONFOUND" />
+
+    <!-- 0.5.8 and older also shipped a separate "LocalReel Desktop" product.
+         Installing this package has to remove it, or a machine upgraded from the
+         desktop edition keeps two entries pointing at one folder. -->
+    <Upgrade Id="$(var.LegacyDesktopUpgradeCode)">
+      <UpgradeVersion Minimum="0.0.0" OnlyDetect="no" Property="LEGACY_DESKTOP_FOUND" />
     </Upgrade>
+
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Executable icon: used by the shortcuts, Apps & Features, and the
-         Explorer entry. -->
     <Icon Id="LocalReelIcon" SourceFile="$(var.IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="LocalReelIcon" />
 
-    <!-- The install directory is chosen in the wizard (default
-         %LOCALAPPDATA%\LocalReel). For unattended installs pass
-         INSTALLFOLDER="D:\Apps\LocalReel" on the msiexec command line. -->
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <!-- Where the library, database and caches live by default. The installer
+         records it so the uninstaller can offer to remove exactly that folder
+         and nothing else. -->
+    <Property Id="DATAFOLDER" Secure="yes">
+      <RegistrySearch Id="DataFolderSearch" Root="HKCU" Key="Software\LocalReel" Name="DataDir" Type="raw" />
+    </Property>
+    <!-- Opt-in, only ever set by the uninstall dialog (or REMOVE_DATA=1 on the
+         command line). Silent uninstalls keep the library. -->
+    <Property Id="REMOVE_DATA" Value="0" Secure="yes" />
+
+    <ui:WixUI Id="WixUI_Mondo" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
 
-    <!-- Finish page: start the application right after installing, so the
-         first thing a new user sees is the web UI, not a Start Menu hunt. -->
+    <!-- Finish page: start the application right after installing, so the first
+         thing a new user sees is the app, not a Start Menu hunt. The launcher
+         starts the window when the shell is installed and the browser otherwise. -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch LocalReel" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <CustomAction
         Id="LaunchLocalReel"
-        FileRef="LocalReelExe"
+        FileRef="DesktopLauncherExe"
         ExeCommand=""
         Execute="immediate"
         Impersonate="yes"
         Return="asyncNoWait" />
 
-    <!-- Per-user install: the program lives beside other per-user programs, and
-         the library, database and caches stay in %LOCALAPPDATA%\LocalReel. The
-         two used to share one folder, which made "uninstall" and "my library"
-         the same question. -->
+    <!-- Per-user install: programs live in %LOCALAPPDATA%\Programs\LocalReel,
+         data in %LOCALAPPDATA%\LocalReel. Keeping them apart is what lets an
+         uninstall remove the program without touching the library. -->
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="LocalReel">
@@ -63,7 +76,63 @@
 
     <StandardDirectory Id="DesktopFolder" />
 
+    <Feature Id="Core" Title="LocalReel" Description="Server, tray icon and browser interface." Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="FfmpegComponents" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+      <ComponentRef Id="DataFolderRecord" />
+      <ComponentRef Id="RemoveDataHelper" />
+    </Feature>
+
+    <!-- Unchecking this installs the server edition: same program, the app opens
+         in the browser. It can be added later with a modify, without touching
+         the library. -->
+    <Feature
+        Id="DesktopShell"
+        Title="Desktop window"
+        Description="The Electron window (about 240 MB). Without it LocalReel opens in your browser."
+        Level="1">
+      <ComponentGroupRef Id="DesktopComponents" />
+    </Feature>
+
+    <CustomAction
+        Id="RemoveDataFolder"
+        Directory="SystemFolder"
+        ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]remove-data.ps1&quot; -DataDir &quot;[DATAFOLDER]&quot; -InstallDir &quot;[INSTALLFOLDER]&quot;"
+        Execute="immediate"
+        Return="ignore" />
+
+    <InstallExecuteSequence>
+      <!-- Only on a real uninstall of this product: an upgrade uninstalls the
+           old version with UPGRADINGPRODUCTCODE set, and that must never take
+           the library with it. Failures are ignored (Return="ignore"), so a
+           refused or failed delete never blocks removing the program. -->
+      <Custom Action="RemoveDataFolder" Before="RemoveFiles" Condition="REMOVE_DATA = 1 AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <UI>
+      <!-- Shown on uninstall instead of going straight to the confirmation:
+           one checkbox, unticked, with the data folder named. -->
+      <Dialog Id="DeleteDataDlg" Width="370" Height="270" Title="[ProductName]" NoMinimize="yes">
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="Remove [ProductName]" />
+        <Control Id="Body" Type="Text" X="15" Y="30" Width="340" Height="40" Transparent="yes" NoPrefix="yes" Text="The program will be removed. Your library, watch state and settings are kept unless you tick the box below." />
+        <Control Id="DataPath" Type="Text" X="15" Y="72" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="Library folder: [DATAFOLDER]" />
+        <Control Id="DeleteDataCheck" Type="CheckBox" X="15" Y="96" Width="340" Height="30" Property="REMOVE_DATA" CheckBoxValue="1" Text="Also delete the library, database and cached media. This cannot be undone." />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="Back" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Override the maintenance wizard's Remove button (the WixUI publish has
+           Order="1"; a later order wins) so the question is asked before the
+           confirmation page. -->
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="DeleteDataDlg" Order="2" />
+      <Publish Dialog="DeleteDataDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="1" />
+      <Publish Dialog="DeleteDataDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="1" />
+
       <Publish
           Dialog="ExitDialog"
           Control="Finish"
@@ -72,17 +141,6 @@
           Value="LaunchLocalReel"
           Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
     </UI>
-
-    <Feature Id="MainFeature" Title="LocalReel" Level="1">
-      <ComponentGroupRef Id="ProductComponents" />
-      <ComponentGroupRef Id="FfmpegComponents" />
-      <!-- Desktop shell payload, generated by scripts/build-msi.ps1 from the
-           staged desktop directory. Empty when no shell was staged, which is
-           why the launcher target above is a define. -->
-      <ComponentGroupRef Id="DesktopComponents" />
-      <ComponentRef Id="StartMenuShortcut" />
-      <ComponentRef Id="DesktopShortcut" />
-    </Feature>
   </Package>
 
   <Fragment>
@@ -90,7 +148,8 @@
       <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="D45E80F3-863B-4AC1-8976-39E288EFC6E3">
         <File Id="LocalReelExe" Source="$(var.SourceDir)\localreel.exe" KeyPath="yes" />
       </Component>
-      <!-- GUI-subsystem launcher: the shortcuts use it so no console flashes. -->
+      <!-- GUI-subsystem launcher: starts the window when the shell is installed,
+           the tray plus browser otherwise, and never flashes a console. -->
       <Component Id="DesktopLauncher" Directory="INSTALLFOLDER" Guid="*">
         <File Id="DesktopLauncherExe" Source="$(var.SourceDir)\localreel-desktop.exe" />
       </Component>
@@ -122,12 +181,28 @@
   </Fragment>
 
   <Fragment>
+    <!-- Records where the library lives, so the uninstaller can name it and
+         optionally remove it. -->
+    <Component Id="DataFolderRecord" Directory="INSTALLFOLDER" Guid="8796FFAC-C523-4D41-AA65-397635F11130">
+      <RegistryKey Root="HKCU" Key="Software\LocalReel">
+        <RegistryValue Name="DataDir" Type="string" Value="[LocalAppDataFolder]LocalReel" KeyPath="yes" />
+      </RegistryKey>
+    </Component>
+
+    <!-- The uninstall helper is a script, not a second installer: it only knows
+         how to remove the files LocalReel created. -->
+    <Component Id="RemoveDataHelper" Directory="INSTALLFOLDER" Guid="A4617D1F-96CA-41E9-8062-5DF54E0E8D7F">
+      <File Id="RemoveDataScript" Source="$(var.InstallerDir)\remove-data.ps1" />
+    </Component>
+  </Fragment>
+
+  <Fragment>
     <Component Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Guid="*">
       <Shortcut
           Id="StartMenuShortcut"
           Name="LocalReel"
           Description="Local-first media server"
-          Target="[INSTALLFOLDER]$(var.LauncherExe)"
+          Target="[INSTALLFOLDER]localreel-desktop.exe"
           WorkingDirectory="INSTALLFOLDER"
           Icon="LocalReelIcon"
           />
@@ -142,7 +217,7 @@
           Id="DesktopShortcut"
           Name="LocalReel"
           Description="Local-first media server"
-          Target="[INSTALLFOLDER]$(var.LauncherExe)"
+          Target="[INSTALLFOLDER]localreel-desktop.exe"
           WorkingDirectory="INSTALLFOLDER"
           Icon="LocalReelIcon"
           />
@@ -150,3 +225,4 @@
     </Component>
   </Fragment>
 </Wix>
+

@@ -2,17 +2,24 @@ param(
     [string]$Stage,
     [string]$Version,
     [string]$Output,
-    # `desktop` also installs the Electron shell; `server` does not. Defaults to
-    # whichever the stage contains, so an old compose invocation keeps working.
-    [ValidateSet('auto', 'server', 'desktop')][string]$Edition = 'auto',
     [switch]$SkipValidation
 )
 
 # Build the per-user MSI from a staged product directory.
 #
-# The installer ships the WixUI_InstallDir wizard, so the user picks the
-# install directory (default %LOCALAPPDATA%\LocalReel). Unattended installs can
-# override it:  msiexec /i localreel-x.y.z-x64.msi INSTALLFOLDER="D:\Apps\LocalReel" /qn
+# One package, two features: "Core" (server, tray, browser UI) is always
+# installed, "DesktopShell" (the Electron window) is a checkbox in the wizard and
+# can be added or removed later from Apps & Features -> Modify. There is exactly
+# one UpgradeCode, so an upgrade is an upgrade and not a product swap.
+#
+# The wizard is WixUI_Mondo: license, install directory, feature tree, ready,
+# finish. Uninstalling goes through the maintenance wizard, where Remove asks
+# whether to delete the library (default: keep).
+#
+# Unattended:
+#   msiexec /i localreel-x.y.z-x64.msi /qn                      # both features
+#   msiexec /i localreel-x.y.z-x64.msi /qn ADDLOCAL=Core        # server only
+#   msiexec /x localreel-x.y.z-x64.msi /qn REMOVE_DATA=1        # delete the library
 #
 # Requires WiX 5 plus the UI extension:
 #   dotnet tool install --global wix --version 5.0.2
@@ -91,6 +98,9 @@ $icon = Join-Path $root 'installer\localreel.ico'
 if (-not (Test-Path -LiteralPath $icon)) {
     throw "missing $icon"
 }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'installer\remove-data.ps1'))) {
+    throw 'missing installer\remove-data.ps1 (the uninstall helper)'
+}
 
 # Optional ffmpeg payload: generate components only for files that were staged,
 # so a package without bundled ffmpeg still builds an empty group.
@@ -118,42 +128,16 @@ foreach ($file in $ffmpegFiles) {
 [void]$builder.AppendLine('</Wix>')
 [System.IO.File]::WriteAllText($ffmpegWxs, $builder.ToString(), (New-Object System.Text.UTF8Encoding($false)))
 
-# Desktop shell payload. When the staged product carries one, the shortcuts
-# point at it and every file is harvested; otherwise the installer keeps the
-# console-less launcher and the component group stays empty, so a product-only
-# build still works.
+# Desktop shell payload: harvested as a component group when the stage carries
+# one. Without it the DesktopShell feature installs nothing, which keeps a
+# component-only build usable.
 $desktopDir = Join-Path $Stage 'desktop'
 $hasDesktop = Test-Path -LiteralPath (Join-Path $desktopDir 'LocalReel.exe')
-if ($Edition -eq 'auto') {
-    $Edition = if ($hasDesktop) { 'desktop' } else { 'server' }
-}
-if ($Edition -eq 'desktop' -and -not $hasDesktop) {
-    throw "the desktop edition needs the shell in $desktopDir; run 'npm run pack' in desktop\ and re-compose"
-}
-
-# The two editions are separate products that share an install folder, so each
-# names the other for the upgrade table and the two can replace one another.
-$serverUpgradeCode = '58A5C330-4BBB-475F-B6D2-58C0699B7551'
-$desktopUpgradeCode = '8F1C5B52-6C3E-4A0D-9A64-0C7B6D2E9F31'
-if ($Edition -eq 'desktop') {
-    $upgradeCode = $desktopUpgradeCode
-    $otherUpgradeCode = $serverUpgradeCode
-    $productName = 'LocalReel Desktop'
-} else {
-    $upgradeCode = $serverUpgradeCode
-    $otherUpgradeCode = $desktopUpgradeCode
-    $productName = 'LocalReel'
-}
-if (-not $Output) {
-    $suffix = if ($Edition -eq 'desktop') { '-desktop' } else { '' }
-    $Output = Join-Path $root "dist\localreel-$Version-x64$suffix.msi"
-}
-
 $desktopWxs = Join-Path ([System.IO.Path]::GetTempPath()) ("localreel-desktop-" + [guid]::NewGuid().ToString('N') + ".wxs")
-if ($Edition -eq 'desktop') {
+if ($hasDesktop) {
     & (Join-Path $PSScriptRoot 'harvest-desktop.ps1') -Root $desktopDir -Out $desktopWxs
-    $launcherExe = 'desktop\LocalReel.exe'
-    Write-Host "edition: desktop ($productName), shipping $((Get-ChildItem -LiteralPath $desktopDir -Recurse -File).Count) shell files"
+    $files = (Get-ChildItem -LiteralPath $desktopDir -Recurse -File).Count
+    Write-Host "desktop shell: $files files ride along as the DesktopShell feature"
 } else {
     $empty = @'
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -163,9 +147,14 @@ if ($Edition -eq 'desktop') {
 </Wix>
 '@
     [System.IO.File]::WriteAllText($desktopWxs, $empty, (New-Object System.Text.UTF8Encoding($false)))
-    $launcherExe = 'localreel-desktop.exe'
-    Write-Host "edition: server ($productName), shortcuts stay on the console-less launcher"
+    Write-Warning 'no desktop shell staged; the DesktopShell feature will be empty'
 }
+
+# The product keeps the UpgradeCode it has always had (the server edition), so
+# existing installs upgrade in place; the old desktop product is named separately
+# so an upgrade from it removes that entry instead of leaving two.
+$upgradeCode = '58A5C330-4BBB-475F-B6D2-58C0699B7551'
+$legacyDesktopUpgradeCode = '8F1C5B52-6C3E-4A0D-9A64-0C7B6D2E9F31'
 
 try {
     Invoke-Native -Label 'wix build' {
@@ -173,13 +162,13 @@ try {
             -arch x64 `
             -ext $extension `
             -d "SourceDir=$Stage" `
+            -d "InstallerDir=$(Join-Path $root 'installer')" `
             -d "Version=$Version" `
-            -d "ProductName=$productName" `
+            -d "ProductName=LocalReel" `
             -d "UpgradeCode=$upgradeCode" `
-            -d "OtherUpgradeCode=$otherUpgradeCode" `
+            -d "LegacyDesktopUpgradeCode=$legacyDesktopUpgradeCode" `
             -d "LicenseRtf=$licenseRtf" `
             -d "IconFile=$icon" `
-            -d "LauncherExe=$launcherExe" `
             -o $Output
     }
 } finally {
@@ -200,30 +189,64 @@ if (-not $SkipValidation) {
         if ($process.ExitCode -ne 0) {
             throw "msiexec administrative extract failed with $($process.ExitCode)"
         }
-        $extracted = Get-ChildItem -LiteralPath $extract -Recurse -Filter 'localreel.exe' -File |
-            Select-Object -First 1
-        if (-not $extracted) {
-            throw 'administrative extract did not produce localreel.exe'
+        foreach ($expected in @('localreel.exe', 'localreel-desktop.exe', 'remove-data.ps1')) {
+            $found = Get-ChildItem -LiteralPath $extract -Recurse -Filter $expected -File | Select-Object -First 1
+            if (-not $found) { throw "administrative extract did not produce $expected" }
         }
-        Write-Host "extract check: $($extracted.FullName)"
+        Write-Host 'extract check: localreel.exe, localreel-desktop.exe, remove-data.ps1'
     } finally {
         Remove-Item -LiteralPath $extract -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # The directory-choosing UI must actually be in the package.
-    try {
-        $installer = New-Object -ComObject WindowsInstaller.Installer
-        $database = $installer.OpenDatabase($Output, 0)
-        $view = $database.OpenView('SELECT `Dialog` FROM `Dialog`')
+    # The package has to carry the shape the plan promises, not just files:
+    # two features, the one upgrade code, the opt-in property and the uninstall
+    # question. Reading the tables is the cheapest way to prove that.
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.OpenDatabase($Output, 0)
+
+    function Query-One {
+        param($Database, [string]$sql)
+        $view = $Database.OpenView($sql)
         $view.Execute()
-        $dialogs = 0
-        while ($view.Fetch()) { $dialogs++ }
+        $row = $view.Fetch()
         $view.Close()
-        if ($dialogs -lt 5) {
-            throw "MSI contains only $dialogs dialogs; expected the WixUI_InstallDir wizard"
-        }
-        Write-Host "UI check: $dialogs dialogs, including the install-directory page"
-    } catch {
-        throw "MSI UI check failed: $($_.Exception.Message)"
+        return $row
     }
+
+    $features = @()
+    $view = $database.OpenView("SELECT ``Feature`` FROM ``Feature``")
+    $view.Execute()
+    while ($row = $view.Fetch()) { $features += $row.StringData(1) }
+    $view.Close()
+    if (-not ($features -contains 'Core' -and $features -contains 'DesktopShell')) {
+        throw "MSI features are [$($features -join ', ')]; expected Core and DesktopShell"
+    }
+
+    $dialogs = 0
+    $view = $database.OpenView("SELECT ``Dialog`` FROM ``Dialog``")
+    $view.Execute()
+    while ($row = $view.Fetch()) { $dialogs++ }
+    $view.Close()
+    if ($dialogs -lt 8) { throw "MSI contains only $dialogs dialogs; expected the WixUI_Mondo wizard" }
+
+    $hasDeleteDialog = $false
+    $view = $database.OpenView("SELECT ``Dialog`` FROM ``Dialog`` WHERE ``Dialog``='DeleteDataDlg'")
+    $view.Execute()
+    if ($view.Fetch()) { $hasDeleteDialog = $true }
+    $view.Close()
+    if (-not $hasDeleteDialog) { throw 'MSI is missing the uninstall question (DeleteDataDlg)' }
+
+    $view = $database.OpenView("SELECT ``Action`` FROM ``CustomAction`` WHERE ``Action``='RemoveDataFolder'")
+    $view.Execute()
+    $hasAction = [bool]$view.Fetch()
+    $view.Close()
+    if (-not $hasAction) { throw 'MSI is missing the RemoveDataFolder action' }
+
+    $upgrade = $database.OpenView("SELECT ``UpgradeCode`` FROM ``Upgrade`` WHERE ``UpgradeCode``='{8F1C5B52-6C3E-4A0D-9A64-0C7B6D2E9F31}'")
+    $upgrade.Execute()
+    $hasLegacy = [bool]$upgrade.Fetch()
+    $upgrade.Close()
+    if (-not $hasLegacy) { throw 'MSI does not remove the pre-0.5.9 desktop product on upgrade' }
+
+    Write-Host "structure check: features Core+DesktopShell, $dialogs dialogs, uninstall question, legacy desktop upgrade"
 }

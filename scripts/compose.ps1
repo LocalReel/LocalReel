@@ -303,20 +303,14 @@ if (-not $SkipSetup) {
 
 # --- optional MSI ------------------------------------------------------------
 if ($BuildMsi) {
-    # Two editions from one stage: the server-only package stays small, and the
-    # desktop package carries the Electron shell. Installing one replaces the
-    # other, so a user can switch without uninstalling first.
-    Write-Host 'building MSI (server edition)...'
+    # One package, two features: the wizard's feature tree chooses whether the
+    # Electron window is installed, and Apps & Features -> Modify can change it
+    # later. This replaces the two edition-specific MSIs; the desktop one is no
+    # longer produced (its name is still tolerated by the release upload).
+    Write-Host 'building MSI (single package, Core + DesktopShell features)...'
     # Keep the MSI in the same directory as the zip; build-msi.ps1 otherwise
     # defaults to <product>\dist and a custom -OutputDir would split the two.
-    & (Join-Path $PSScriptRoot 'build-msi.ps1') -Stage $stage -Version $version -Edition server -Output (Join-Path $outDir "$stageName.msi")
-
-    if (Test-Path -LiteralPath (Join-Path $stage 'desktop\LocalReel.exe')) {
-        Write-Host 'building MSI (desktop edition)...'
-        & (Join-Path $PSScriptRoot 'build-msi.ps1') -Stage $stage -Version $version -Edition desktop -Output (Join-Path $outDir "$stageName-desktop.msi")
-    } else {
-        Write-Host 'desktop edition skipped: no shell in the stage'
-    }
+    & (Join-Path $PSScriptRoot 'build-msi.ps1') -Stage $stage -Version $version -Output (Join-Path $outDir "$stageName.msi")
 }
 
 # --- checksums ---------------------------------------------------------------

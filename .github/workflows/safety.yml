@@ -20,6 +20,9 @@ jobs:
       - name: Uninstall data safety
         shell: pwsh
         run: ./scripts/test-uninstall.ps1
+      - name: MSI uninstall removal guards
+        shell: pwsh
+        run: ./scripts/test-remove-data.ps1
       - name: Installer regression tests
         shell: pwsh
         run: |
