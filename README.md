@@ -71,7 +71,7 @@ installation keeps its shell when it updates.
 - **Local by design** — binds loopback only by default and requires a signed-in
   account; remote access is an explicit switch, and even then a request must come
   from the same origin.
-- **Distribution** — Windows zip, per-user MSI and per-user setup in both
+- **分发**：Windows 只提供 zip 与 MSI（桌面窗口是 MSI 的一个功能，安装时可勾选）；Linux 提供
   editions; .deb with the systemd unit, AppImage and tarball for Linux (plus a
   desktop AppImage); macOS .dmg (plus a desktop .dmg); Docker image; and an
   experimental Synology .spk.
@@ -85,33 +85,36 @@ Each release carries:
 
 | Artifact | Size (approx.) | Notes |
 |---|---|---|
-| `localreel-<version>-x64-desktop-setup.exe` | 150 MB | **Desktop edition**, one click, no wizard |
-| `localreel-<version>-x64-desktop.msi` | 124 MB | Desktop edition as an MSI (policy deployment) |
-| `localreel-<version>-x64-setup.exe` | 7 MB | Server edition, one click |
-| `localreel-<version>-x64.msi` | 6 MB | Server edition as an MSI (WiX wizard) |
-| `localreel-<version>-x64.zip` | 6 MB | Server edition, portable |
-| `SHA256SUMS.txt` | — | SHA256 for every artifact |
+| localreel-<version>-x64.msi | 124 MB | **The Windows installer.** Per-user, no administrator, wizard with a feature tree |
+| localreel-<version>-x64.zip | 6 MB | Server only, portable: extract and run |
+| SHA256SUMS.txt | - | SHA256 for every artifact |
 
-Linux and macOS releases add the tarball, `.deb`, `AppImage`, `.dmg` and the
+Linux and macOS releases add the tarball, .deb, AppImage, .dmg and the
 desktop shell's own AppImage/dmg, all built on the matching runners.
 
 ### Which Windows download?
 
-- **Just want the app on this PC** → `...-x64-desktop-setup.exe`. It installs the
-  server and the window, creates a Start Menu entry, and starting it is the whole
-  workflow.
-- **Running it on a NAS or a spare machine, watching from a browser** →
-  `...-x64-setup.exe` (or the MSI). 6 MB instead of 150 MB.
+- **Just want the app on this PC** -> the MSI, leaving **Desktop window** ticked
+  in the wizard. It installs the server and the Electron window, adds a Start
+  Menu entry, and starting it is the whole workflow.
+- **Running it on a NAS or a spare machine, watching from a browser** -> the same
+  MSI with **Desktop window** unticked, or the zip. The download is the same size
+  either way; what you save is memory at run time.
 
-Both are per-user by default and let you choose the install directory; the
-default is `%LOCALAPPDATA%\LocalReel`. Pick a folder you own — not
-`C:\Program Files`, which needs administrator rights. Neither touches your
-`data\` folder or `localreel.toml`, so uninstalling removes the program and keeps
-the library.
+Installing is per-user: no administrator prompt, nothing written outside your
+profile. The wizard lets you choose the install directory; the default is
+%LOCALAPPDATA%\Programs\LocalReel. Pick a folder you own - not
+C:\Program Files, which the updater treats as a machine-wide install. The
+program and your library live in different folders, so uninstalling removes the
+program and keeps the library unless you tick the box that offers to delete it.
 
 ```powershell
-msiexec /i localreel-<version>-x64-desktop.msi
-msiexec /i localreel-<version>-x64-desktop.msi INSTALLFOLDER="D:\Apps\LocalReel" /qn
+# the wizard, with the feature tree
+msiexec /i localreel-<version>-x64.msi
+# unattended, both shapes, chosen folder
+msiexec /i localreel-<version>-x64.msi /qn INSTALLFOLDER="D:\Apps\LocalReel"
+# browser only
+msiexec /i localreel-<version>-x64.msi /qn ADDLOCAL=Core
 ```
 
 > **Unsigned builds.** The installers and the executables are **not code-signed**,
@@ -148,7 +151,7 @@ The full walkthrough is in [docs/building.md](docs/building.md).
    `compose.ps1` builds the server edition only.
 4. **Compose artifacts** — from this repository, `.\scripts\compose.ps1` builds
    the UI, embeds it into the server binary, stages the product and writes the
-   zip and both setup executables; add `-BuildMsi` for both MSIs. Then
+   zip; add `-BuildMsi` for the installer. Then
    `.\scripts\checksums.ps1` writes `dist/SHA256SUMS.txt`.
 
 ## Releases
@@ -262,7 +265,7 @@ license that applies to the bundled build (GPL or LGPL). If you install your own
   切换并记住选择。
 - **本地优先**：默认只监听回环地址且需要登录；局域网访问是显式开关，打开后请求
   仍须同源。
-- **分发**：Windows 提供 zip、MSI 与 setup，服务器版和桌面版各一套；Linux 提供
+- **分发**：Windows 只提供 zip 与 MSI（桌面窗口是 MSI 的一个功能，安装时可勾选）；Linux 提供
   deb、AppImage、tar.gz（另有桌面版 AppImage）；macOS 提供 dmg（另有桌面版
   dmg）；以及 Docker 镜像与实验性的群晖 spk。
 
@@ -270,8 +273,8 @@ license that applies to the bundled build (GPL or LGPL). If you install your own
 
 从 [Releases](https://github.com/LocalReel/LocalReel/releases) 下载：
 
-- **只想在这台电脑上用** → `...-x64-desktop-setup.exe`（服务器 + 窗口，一次装好）
-- **放在 NAS 或闲置机器上，用浏览器看** → `...-x64-setup.exe` 或对应 MSI（6 MB）
+- **只在这台电脑上用** → MSI，安装向导里保留「桌面窗口」勾选（服务器 + 窗口，一次装好）
+- **放在 NAS 或闲置机器上，用浏览器看** → 同一个 MSI，取消「桌面窗口」勾选，或直接用 zip
 
 安装向导会让你选择安装位置（默认 `%LOCALAPPDATA%\LocalReel`，无需管理员权限）。
 数据存放在 `%LOCALAPPDATA%\LocalReel`（数据库、缩略图、转码缓存）与

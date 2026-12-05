@@ -88,16 +88,15 @@ platforms; the release workflow runs it for both.
 ## Updates
 
 There is no `electron-updater` here on purpose. The server signs and verifies its
-own `update.json` (ed25519), downloads the installer and hands over to
-`localreel-setup.exe /S /wait /launch`. The shell's only job in that sequence is
-to get out of the way: when the server exits — because it is installing — the
-window closes too, and `before-quit` waits for the child process to be gone
-before letting the app exit.
+own `update.json` (ed25519), downloads the release MSI and hands it to
+`msiexec`, waiting for the server process to be gone first. The shell's only job
+in that sequence is to get out of the way: when the server exits because it is
+installing, the window closes too, and `before-quit` waits for the child process
+to be gone before letting the app exit.
 
-Which installer it downloads depends on the edition: `localreel-update` looks for
-`setup-desktop` when `desktop/LocalReel.exe` exists beside the server, and for
-`setup` when it does not. A server installation therefore never grows a shell it
-did not ask for, and a desktop installation keeps its window across updates.
+The MSI carries both shapes as features, so an update keeps whatever the
+installation already had: an installation with `desktop/LocalReel.exe` keeps its
+window, and a browser-only installation stays browser-only.
 
 ## Known environment trap
 

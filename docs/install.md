@@ -193,7 +193,11 @@ Override with `LOCALREEL_DATA_DIR`, `LOCALREEL_LOG_DIR`, `LOCALREEL_CONFIG`,
 
 ## Start at login (optional)
 
-The built-in command needs no administrator rights and no script:
+Off by default. Turn it on in **Admin \u2192 Settings \u2192 Start with Windows**, which
+writes the same per-user entry the command below does `--- no administrator rights,
+no scheduled task, and switching it off removes the entry again.
+
+From a terminal:
 
 ```powershell
 .\localreel.exe autostart enable    # HKCU\Software\Microsoft\Windows\CurrentVersion\Run
@@ -201,21 +205,9 @@ The built-in command needs no administrator rights and no script:
 .\localreel.exe autostart disable
 ```
 
-It registers `"<install>\localreel.exe" serve --mode desktop --tray --no-open`,
-so at login the tray icon appears and no browser is taken over. A console window
-flashes for a moment before the tray hides it; a scheduled task avoids the flash
-but needs administrator rights, which is why this is the default.
-
-For the headless alternative, `install-task.ps1` registers a Task Scheduler
-entry that runs the server persona at logon (no console at all):
-
-```powershell
-.\install-task.ps1            # runs `localreel.exe serve` at logon
-.\install-task.ps1 -StartNow  # register and start immediately
-.\install-task.ps1 -Uninstall -StopServer
-```
-
-See [service.md](service.md).
+The entry runs `"<install>\localreel-desktop.exe" --no-open`, so at login the
+tray icon appears (or the window, if the desktop shell is installed and you start
+it yourself) and no browser is taken over.
 
 ## Verify a download
 

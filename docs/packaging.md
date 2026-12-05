@@ -54,9 +54,6 @@ localreel.exe              server + embedded web UI
 localreel.toml.example     configuration template
 README.md / README.txt     product readme + quick start
 LICENSE                    Apache-2.0
-install.ps1
-uninstall.ps1
-install-task.ps1
 docs/install.md            product docs
 docs/packaging.md
 docs/release-checklist.md

@@ -17,13 +17,11 @@ no browser):
 
 ```powershell
 # from the install directory
-.\install-task.ps1
 ```
 
 Or from the repository against a custom install:
 
 ```powershell
-.\scripts\install-task.ps1 -InstallDir 'D:\Apps\LocalReel'
 ```
 
 Defaults:
@@ -37,7 +35,6 @@ Defaults:
 Start it immediately:
 
 ```powershell
-.\install-task.ps1 -StartNow
 ```
 
 Inspect / stop / remove:
@@ -45,15 +42,12 @@ Inspect / stop / remove:
 ```powershell
 Get-ScheduledTask -TaskName 'LocalReel Server' | Get-ScheduledTaskInfo
 Stop-ScheduledTask -TaskName 'LocalReel Server'
-.\install-task.ps1 -Uninstall
-.\install-task.ps1 -Uninstall -StopServer   # also stop a matching process
 ```
 
 ### Boot instead of logon
 
 ```powershell
 # elevated PowerShell required
-.\install-task.ps1 -AtStartup
 ```
 
 `-AtStartup` registers the task as `SYSTEM` at boot. Use an install directory
@@ -61,16 +55,18 @@ whose data/config are writable by SYSTEM; a per-user `%LOCALAPPDATA%` install is
 usually fine, but verify with a reboot. Prefer the default logon task for a
 personal desktop.
 
-## Option B — Startup folder shortcut
+## Option B - the built-in autostart entry
 
-The installer can place a shortcut in the Startup folder:
+No elevation and no script. The server writes its own per-user entry:
 
 ```powershell
-.\install.ps1 -StartOnLogin
+.\localreel.exe autostart enable
+.\localreel.exe autostart status
+.\localreel.exe autostart disable
 ```
 
-This starts a console window at logon; closing the window stops the server.
-The Task Scheduler option is quieter and supports restart-on-failure.
+This is the same entry the console toggles under **Admin \u2192 Settings \u2192 Start with
+Windows**, and it is off by default.
 
 ## Logs
 

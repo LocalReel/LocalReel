@@ -30,7 +30,7 @@ paths.
 ```
 
 To start automatically at logon on Windows, see
-[service.md](service.md) (`install-task.ps1`). The installer's Start Menu
+[service.md](service.md) (`localreel autostart`). The installer's Start Menu
 shortcut is manual start only.
 
 Add a source through the UI/API or the Admin page:

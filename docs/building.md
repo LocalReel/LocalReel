@@ -236,8 +236,8 @@ dist/SHA256SUMS.txt                  all artifacts (written by checksums.ps1)
 ```
 
 The stage contains `localreel.exe` (UI embedded), `localreel.toml.example`,
-`README.md`, `README.txt`, `LICENSE`, `install.ps1`, `uninstall.ps1`,
-`install-task.ps1`, `docs/` (product docs plus the core operations manual),
+`README.md`, `README.txt`, `LICENSE`, `fix-config-msi.ps1`, `docs/` (product docs
+plus the core operations manual),
 `tools/` (ffmpeg fetch/verify helpers) and, only with `-FfmpegDir`,
 `ffmpeg\bin\ffmpeg.exe`/`ffprobe.exe`.
 

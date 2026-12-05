@@ -127,7 +127,7 @@ Owns only composition and product output:
 - `scripts/build-msi.ps1` + `installer/localreel.wxs` — per-user MSI with the
   `WixUI_InstallDir` wizard;
 - `scripts/checksums.ps1` — `SHA256SUMS.txt` for the release artifacts;
-- `install.ps1` / `uninstall.ps1` / `install-task.ps1` and the Linux scripts —
+- `fix-config-msi.ps1` and the Linux scripts —
   install lifecycle users run from the extracted package;
 - `docs/` and GitHub Releases — documentation, release notes, downloads.
 
@@ -198,7 +198,7 @@ localreel-<version>-x64/
   localreel.toml.example
   README.md, README.txt
   LICENSE
-  install.ps1, uninstall.ps1, install-task.ps1
+  fix-config-msi.ps1
   docs/                    # product docs + core operations manual
   tools/                   # ffmpeg fetch/verify helpers
   ffmpeg/bin/...           # only with -FfmpegDir
