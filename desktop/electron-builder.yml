@@ -64,6 +64,11 @@ linux:
         - x64
         - arm64
   category: AudioVideo
+  # An explicit PNG. Without it electron-builder falls back to the first icon it
+  # finds in buildResources — icon.ico — and the AppImage step of the release
+  # aborts with "Unsupported input format .ico": the icon tool only converts
+  # .png, .svg and .icns.
+  icon: build/icon.png
 
 mac:
   target:
