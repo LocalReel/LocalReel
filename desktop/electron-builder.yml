@@ -64,10 +64,9 @@ linux:
         - x64
         - arm64
   category: AudioVideo
-  # An explicit PNG. Without it electron-builder falls back to the first icon it
-  # finds in buildResources — icon.ico — and the AppImage step of the release
-  # aborts with "Unsupported input format .ico": the icon tool only converts
-  # .png, .svg and .icns.
+  # The Linux icon tool only converts .png/.svg/.icns, so the .ico used for the
+  # Windows executable cannot serve here. build/icon.png is the 512 px master
+  # (a copy of the web PWA icon) that both this and the macOS target read.
   icon: build/icon.png
 
 mac:
@@ -77,3 +76,7 @@ mac:
         - x64
         - arm64
   category: public.app-category.video
+  # Same 512 px master. The dmg builder converts it to an .icns and refuses
+  # anything smaller than 512, which is why the PNG is not the 256 px one the
+  # server bundles for its own window icon.
+  icon: build/icon.png
