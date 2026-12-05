@@ -363,17 +363,42 @@ jobs:
           set -euo pipefail
           exe="product/dist/LocalReel.app/Contents/MacOS/localreel"
           export LOCALREEL_DATA_DIR="$RUNNER_TEMP/lr-live" LOCALREEL_PORT=3911
-          "$exe" serve --mode server --no-open >/dev/null 2>&1 &
-          server=$!
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:3911/api/v1/health >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:3911/api/v1/health
+          start() {
+            "$exe" serve --mode server --no-open >/dev/null 2>&1 &
+            server=$!
+            for _ in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:3911/api/v1/health >/dev/null 2>&1; then return; fi
+              sleep 1
+            done
+            echo "the server did not come up"; exit 1
+          }
+          stop() { kill "$server"; wait "$server" 2>/dev/null || true; }
+
+          # Default: no sign-in. The library is open and the owner is implicit,
+          # which is the shape a fresh install of this app is supposed to have.
+          start
+          curl -fsS http://127.0.0.1:3911/api/v1/health | grep -q '"status":"ok"'
           status="$(curl -fsS http://127.0.0.1:3911/api/v1/auth/status)"
           echo "$status"
+          echo "$status" | grep -q '"require_sign_in":false'
+          echo "$status" | grep -q '"setup_required":false'
+          echo "$status" | grep -q '"needs_owner":true'
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3911/api/v1/media)"
+          test "$code" = 200
+          stop
+
+          # With sign-in required, the same server asks for an owner account and
+          # refuses anonymous reads: the first-run flow has to still exist.
+          export LOCALREEL_REQUIRE_SIGN_IN=1
+          start
+          status="$(curl -fsS http://127.0.0.1:3911/api/v1/auth/status)"
+          echo "$status"
+          echo "$status" | grep -q '"require_sign_in":true'
           echo "$status" | grep -q '"setup_required":true'
-          kill "$server"
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3911/api/v1/media)"
+          test "$code" = 401
+          stop
+          unset LOCALREEL_REQUIRE_SIGN_IN
 
       - uses: actions/upload-artifact@v4
         with:
