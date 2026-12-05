@@ -145,6 +145,21 @@ Starting LocalReel again while it runs just reopens the UI. If another program
 holds the port, the server moves to the next free one and prints the address it
 used.
 
+## Letting phones on the same network watch
+
+**Admin → Overview → Allow other devices** (or **Settings → Allow other devices**).
+One click writes three settings, because any of them alone leaves the feature
+broken or unsafe:
+
+| Key | Why |
+|---|---|
+| [server] host = "0.0.0.0" | the socket only answers on 127.0.0.1 otherwise |
+| [server] allow_remote = true | the request guard refuses a non-loopback Host otherwise |
+| [server] require_sign_in = true | without a session, everyone on the Wi-Fi would be an administrator |
+
+It takes effect on the next start, and from then on every device needs an
+account: the first start after enabling asks for the owner password.
+
 ## Accounts (optional)
 
 LocalReel runs without accounts by default: one person, one machine, no sign-in

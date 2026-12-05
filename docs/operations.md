@@ -420,8 +420,13 @@ There are no down migrations. Roll back by restoring the DB and the old binary.
 ## Security
 
 - Default host is `127.0.0.1`; the API has a loopback Host/Origin guard.
-- Do not set `allow_remote`/`LOCALREEL_ALLOW_REMOTE=1` without an external
-  authentication layer (v1 has no users/tokens).
+- LAN access means all three settings move together: `[server] host = "0.0.0.0"`
+  (the socket), `allow_remote = true` (the guard) and `require_sign_in = true`
+  (who may talk to it). The console's **Allow other devices** button writes the
+  three in one edit; loading forces the third one anyway, so a hand-edited file
+  cannot open the library to the network without a session.
+- Never set `allow_remote` with `require_sign_in = false`: every device on the
+  network would be an administrator.
 - The server sets `Content-Security-Policy` (`default-src 'self'`), `nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a restrictive
   `Permissions-Policy` on responses. The UI has no inline scripts/styles.

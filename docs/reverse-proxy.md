@@ -57,6 +57,9 @@ server {
   buffering or compression for `/api/v1/media/`.
 - Uploads to `/api/v1/backup/restore/upload` are limited to 512 MiB by the
   server; keep the proxy limit at or above that.
-- If you change the bind address, remember `LOCALREEL_ALLOW_REMOTE=1` (or
-  `[server] allow_remote = true`): the server refuses a non-loopback bind
-  without it, because that used to mean "no authentication".
+- If you change the bind address by hand, three keys belong together:
+  `[server] host` (where the socket listens), `allow_remote = true` (the guard
+  refuses a non-loopback bind without it) and `require_sign_in = true` (without
+  it every device behind the proxy is an administrator). The console's
+  **Allow other devices** switch writes all three; loading a file that says
+  otherwise forces sign-in on.
