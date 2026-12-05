@@ -11,10 +11,15 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { EventEmitter } = require('node:events')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 
 const {
   DEFAULT_PORT,
   baseUrl,
+  candidatePorts,
+  portFromConfig,
   resolvePort,
   serverCandidates,
   probe,
@@ -60,6 +65,68 @@ test('the port falls back to the default instead of trusting the environment', (
   assert.equal(resolvePort({ LOCALREEL_PORT: 'nonsense' }), DEFAULT_PORT)
   assert.equal(resolvePort({ LOCALREEL_PORT: '0' }), DEFAULT_PORT)
   assert.equal(resolvePort({ LOCALREEL_PORT: '70000' }), DEFAULT_PORT)
+})
+
+test('the default port matches the server\'s own configured default', () => {
+  // The core config ships `[server] port = 3001`. A window that disagrees
+  // probes a dead port, starts a second server, and both share one database.
+  assert.equal(DEFAULT_PORT, 3001)
+})
+
+test('a configured port is read from the install\'s own config file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'localreel-port-'))
+  try {
+    const file = path.join(dir, 'localreel.toml')
+    fs.writeFileSync(
+      file,
+      ['# comment', '[server]', 'host = "127.0.0.1"', 'port = 4123', '', '[data]', 'dir = "data"'].join('\n'),
+    )
+    assert.equal(portFromConfig(file), 4123)
+    // A port outside the section is not the server's.
+    fs.writeFileSync(file, ['[data]', 'port = 9999'].join('\n'))
+    assert.equal(portFromConfig(file), null)
+    // A missing file is "no opinion", not an exception.
+    assert.equal(portFromConfig(path.join(dir, 'absent.toml')), null)
+    assert.equal(portFromConfig(null), null)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the configured port is probed before the default one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'localreel-ports-'))
+  try {
+    fs.writeFileSync(path.join(dir, 'localreel.toml'), '[server]\nport = 4123\n')
+    assert.deepEqual(candidatePorts({ LOCALREEL_CONFIG: path.join(dir, 'localreel.toml') }), [4123, 3001])
+    // An explicit override is the only port worth trying.
+    assert.deepEqual(candidatePorts({ LOCALREEL_CONFIG: path.join(dir, 'localreel.toml'), LOCALREEL_PORT: '5000' }), [5000])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a server on the configured port is adopted, not duplicated', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'localreel-adopt-'))
+  try {
+    const file = path.join(dir, 'localreel.toml')
+    fs.writeFileSync(file, '[server]\nport = 4123\n')
+    let spawned = false
+    const result = await ensureServer({
+      env: { LOCALREEL_CONFIG: file },
+      fetchImpl: fakeFetch([{ status: 'ok', version: '0.5.9' }]),
+      spawnImpl: () => {
+        spawned = true
+        return fakeChild()
+      },
+      attempts: 1,
+      intervalMs: 1,
+    })
+    assert.equal(spawned, false)
+    assert.equal(result.url, 'http://127.0.0.1:4123')
+    assert.equal(result.child, null)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('an explicit server path wins over the bundled ones', () => {

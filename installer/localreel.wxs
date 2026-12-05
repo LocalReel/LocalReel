@@ -1,4 +1,4 @@
-﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <!-- One product, two shapes.
 
@@ -162,9 +162,6 @@
       </Component>
       <Component Id="License" Directory="INSTALLFOLDER" Guid="*">
         <File Id="LicenseFile" Source="$(var.SourceDir)\LICENSE" />
-      </Component>
-      <Component Id="InstallTask" Directory="INSTALLFOLDER" Guid="*">
-        <File Id="InstallTaskScript" Source="$(var.SourceDir)\install-task.ps1" />
       </Component>
       <Component Id="Docs" Directory="DocsFolder" Guid="F27F12C7-8729-414C-BED2-8CB5B2266E5A">
         <File Id="DocInstall" Source="$(var.SourceDir)\docs\install.md" />

@@ -121,16 +121,9 @@ jobs:
       - name: Desktop unit tests
         working-directory: desktop
         run: npm test
-      - name: Isolated uninstall regression
+      - name: Uninstall removal guards
         shell: pwsh
-        run: ./scripts/test-uninstall.ps1
-      - name: Installer unit tests with inert payload
-        shell: pwsh
-        run: |
-          $fixture = Join-Path $env:RUNNER_TEMP 'test-payload.zip'
-          [IO.File]::WriteAllBytes($fixture, [byte[]]@(80,75,5,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0))
-          $env:LOCALREEL_PAYLOAD = $fixture
-          cargo test --locked --manifest-path installer/setup/Cargo.toml
+        run: ./scripts/test-remove-data.ps1
 
   windows:
     name: windows
@@ -166,7 +159,6 @@ jobs:
         with:
           workspaces: |
             localreel-core
-            product/installer/setup
 
       # WiX 5 builds the MSI; the UI extension is required by localreel.wxs.
       - name: Install WiX
@@ -212,11 +204,8 @@ jobs:
         with:
           name: windows
           path: |
-            product/dist/localreel-*-x64-setup.exe
-            product/dist/localreel-*-x64-desktop-setup.exe
             product/dist/localreel-*-x64.zip
             product/dist/localreel-*-x64.msi
-            product/dist/localreel-*-x64-desktop.msi
           if-no-files-found: error
 
   linux:
@@ -623,7 +612,7 @@ jobs:
       - name: Checksums
         run: |
           set -euo pipefail
-          find artifacts -type f \( -name '*.zip' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.spk' \) \
+          find artifacts -type f \( -name '*.zip' -o -name '*.msi' -o -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.spk' \) \
             -exec cp {} . \;
           # Only the files themselves: the download directory is a directory and
           # sha256sum refuses it.
@@ -672,12 +661,10 @@ jobs:
               --argjson s "$size" --arg h "$sha" \
               '{platform:$p,kind:$k,url:$u,size:$s,sha256:$h}')")
           }
-          add windows-x64 setup   "localreel-${version}-x64-setup.exe"
-          # The desktop edition ships its own installer so an update never
-          # silently adds (or removes) 300 MB of Chromium.
-          add windows-x64 setup-desktop "localreel-${version}-x64-desktop-setup.exe"
           add windows-x64 msi     "localreel-${version}-x64.msi"
-          add windows-x64 msi-desktop "localreel-${version}-x64-desktop.msi"
+          # The desktop window is a feature of the MSI, so one entry covers both
+          # shapes. The 0.5.x `-setup.exe` assets are no longer built; an
+          # installation old enough to have one is migrated by applying this MSI.
           add windows-x64 zip     "localreel-${version}-x64.zip"
           add linux-x64   tarball "localreel-${version}-x86_64.tar.gz"
           add linux-x64   deb     "localreel_${version}_amd64.deb"
@@ -710,7 +697,6 @@ jobs:
           files: |
             update.json
             update.json.sig
-            *-setup.exe
             *.zip
             *.msi
             *.tar.gz

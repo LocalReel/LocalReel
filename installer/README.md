@@ -1,57 +1,78 @@
-# Windows installers
+# Windows installer
 
-Two installers ship from this repository:
+One artifact ships: `localreel-<version>-x64.msi`, built by
+`scripts/build-msi.ps1` from the staged product directory. It is a per-user MSI,
+so installing and uninstalling never need an administrator.
 
-| Artifact | Scope | UI |
+The self-made `setup.exe` that 0.5.x shipped is gone. It is not a template to
+copy from: it reimplemented what Windows Installer already does (its own window,
+its own shortcuts, its own uninstall manifest, its own record of what to
+delete), which meant every fix had to be made three times and the uninstall
+question had three different answers.
+
+## One package, two shapes
+
+| Feature | Contents | Default |
 | --- | --- | --- |
-| `localreel-<version>-x64-setup.exe` | current user only | own window (see below) |
-| `localreel-<version>-x64.msi` | per-user scope, promoted to machine when an admin runs it | WiX wizard |
+| `Core` | `localreel.exe`, the launcher, Start Menu and desktop shortcuts, docs | always installed |
+| `DesktopShell` | the Electron window (~240 MB) | installed |
 
-## Per-user setup (`setup/`)
+The wizard is `WixUI_Mondo`: welcome, license, install directory, **feature
+tree**, confirm, finish. Unticking "Desktop window" installs the server edition —
+the same program, opening in the browser with a tray icon. Apps & Features →
+Modify changes the choice later without touching the library:
 
-`setup/` is a small Rust program that embeds the staged payload and does the
-per-user work itself, because Windows Installer cannot keep a per-user package
-per-user when an administrator runs it (see ADR-016).
+```powershell
+msiexec /i localreel-<version>-x64.msi ADDLOCAL=DesktopShell   # add the window
+msiexec /i localreel-<version>-x64.msi REMOVE=DesktopShell     # back to browser-only
+```
 
-Double-clicking it opens a window that shows the target folder, offers a Browse
-button, reports progress and asks whether to start LocalReel when it finishes.
-It runs without administrator rights and writes only inside the current user's
-profile.
+Both shapes are the same product (one `UpgradeCode`), so an upgrade is an
+upgrade. The old `LocalReel Desktop` product is named in the upgrade table, so a
+machine coming from a 0.5.x desktop install ends up with one entry, not two.
 
-| Flag | Effect |
+## Uninstall keeps the library
+
+The program lives in `%LOCALAPPDATA%\Programs\LocalReel`; the library, database
+and caches live in `%LOCALAPPDATA%\LocalReel`. Windows Installer only removes the
+files it installed, so the library survives by construction rather than by a
+conservative heuristic.
+
+Uninstalling asks once, on the maintenance wizard's Remove path:
+
+```
+[ ] Also delete the library, database and cached media. This cannot be undone.
+```
+
+Unticked by default. Silent uninstalls always keep it; opting in from a script
+is explicit:
+
+```powershell
+msiexec /x localreel-<version>-x64.msi /qn REMOVE_DATA=1
+```
+
+`installer/remove-data.ps1` does the deleting and refuses anything it cannot
+prove is LocalReel's own data:
+
+| Guard | Result |
 | --- | --- |
-| `/S` | no window; used by the in-app updater and by CI |
-| `/D=<folder>` | program folder (also editable in the window) |
-| `/data=<folder>` | library folder; written as `[data] dir` in `%APPDATA%\LocalReel\localreel.toml` |
-| `/nodesktop` | skip the desktop shortcut |
-| `/nostartmenu` | skip the Start Menu shortcut |
-| `/lang=zh\|en` | override the Windows display language |
-| `/uninstall` | remove the program, keep the library |
-| `/removedata` | with `/uninstall`, remove the library too |
-| `/wait` | wait for a running LocalReel to exit (updates) |
+| no `localreel.db` in the folder | refuses, exit 2 |
+| a reparse point / junction | refuses, exit 3 |
+| a drive root or a shallow path | refuses, exit 3 |
+| the program folder, or a parent of it | refuses, exit 3 |
+| any failure | reported, never blocks the uninstall |
 
-The window offers the same choices: program folder, library folder with its own
-Browse button, and a checkbox per shortcut. Shortcuts are recorded in
-`install.json`, so uninstall removes only the ones that were actually created.
-The library is written to the server's settings file only when the user changes
-it, which keeps other settings and comments untouched. Uninstall reads the
-recorded library path, so a custom folder is offered for deletion too.
+It deletes only the names LocalReel creates (`localreel.db*`, `localreel.toml`,
+`thumbnails/`, `transcodes/`, `hls/`, `previews/`, `cache/`) and removes the
+folder itself only when nothing else is left in it.
+`scripts/test-remove-data.ps1` covers every row above.
 
-If the window cannot be created, the program falls back to its console flow and
-leaves a note in `%TEMP%\localreel-setup-gui.log`.
+## Updating
 
-## MSI
-
-`localreel.wxs` is a WiX v5 source for a per-user MSI with a wizard that lets
-the user choose the installation directory.
-
-```
-Scope            perUser (no administrator rights needed)
-Default folder   %LOCALAPPDATA%\LocalReel
-UI               WixUI_InstallDir  (Welcome -> License -> Destination Folder -> Install -> Finish)
-Upgrade          MajorUpgrade, same UpgradeCode as 0.1.0/0.2.0
-Override         msiexec /i <msi> INSTALLFOLDER="D:\Apps\LocalReel" /qn
-```
+The in-app updater downloads the release MSI, verifies the signed manifest, and
+hands the package to `msiexec /i … /qb /norestart` after the server has exited.
+An installation from the old `setup.exe` is migrated by the same step: it is
+per-user too, so the MSI replaces it in place. See `docs/updating.md`.
 
 ## Prerequisites
 
@@ -60,47 +81,31 @@ dotnet tool install --global wix --version 5.0.2
 wix extension add -g WixToolset.UI.wixext/5.0.2
 ```
 
-`scripts/build-msi.ps1` installs the UI extension automatically when it is
-missing (same major/minor as the WiX tool).
-
 ## Build
 
 ```powershell
 # from the product repository root, after scripts\compose.ps1 staged dist\
 .\scripts\build-msi.ps1
-# or explicitly, one edition at a time
-.\scripts\build-msi.ps1 -Stage .\dist\localreel-0.5.6-x64 -Version 0.5.6 -Edition server
-.\scripts\build-msi.ps1 -Stage .\dist\localreel-0.5.6-x64 -Version 0.5.6 -Edition desktop
+# or explicitly
+.\scripts\build-msi.ps1 -Stage .\dist\localreel-0.6.0-x64 -Version 0.6.0
 ```
 
-Two editions come out of one stage. `-Edition` picks the product name
-("LocalReel" or "LocalReel Desktop"), the upgrade code, and whether the shell is
-installed; `auto` (the default) chooses desktop when the stage contains
-`desktop\LocalReel.exe`. The two are separate products that declare each other in
-the upgrade table, so installing one removes the other instead of leaving two
-entries pointing at the same folder.
+The script harvests the desktop payload into WiX components
+(`scripts/harvest-desktop.ps1`), builds with `wix build`, and then checks the
+package rather than trusting the build:
 
-The script:
-
-1. harvests the desktop payload into WiX components (`scripts/harvest-desktop.ps1`),
-   or writes an empty group for the server edition;
-2. builds the MSI with `wix build ... -ext WixToolset.UI.wixext`;
-3. validates it with `msiexec /a` (the payload must contain `localreel.exe`);
-4. opens the MSI's `Dialog` table and fails if the wizard pages are missing
-   (a silent regression must not ship an installer without the directory page).
-
-## Uninstall
-
-```powershell
-msiexec /x localreel-0.3.0-x64.msi
-```
-
-The untracked `data\` folder inside the install directory is intentionally kept
-(uninstalling never deletes a library).
+1. `msiexec /a` must extract `localreel.exe`, `localreel-desktop.exe` and
+   `remove-data.ps1`;
+2. the `Feature` table must contain `Core` and `DesktopShell`;
+3. `DeleteDataDlg` and the `RemoveDataFolder` action must exist (a silent
+   regression must not ship an uninstall that deletes without asking);
+4. the legacy desktop `UpgradeCode` must be present.
 
 ## Notes
 
-- The package is per-user, so choose a folder you own (not `C:\Program Files`).
+- The package is per-user: choose a folder you own, not `C:\Program Files`.
+  Installing it under `Program Files` makes the updater treat it as machine-wide
+  and stop applying updates itself.
 - The license page shows a short Apache-2.0 notice; the full text is installed
   as `LICENSE`.
 - Artifacts are unsigned until a CA-issued code-signing certificate is

@@ -45,48 +45,45 @@ Adding `ffmpeg.exe` next to `ffprobe.exe` later needs no reconfiguration.
 
 Upstream ships one archive, so `-Profile probe` does not shrink the download — it shrinks what is installed and removes the encoder dependency.
 
-## Option A - per-user setup (recommended)
+## Option A - the MSI (recommended)
 
-1. Download `localreel-<version>-x64-setup.exe`.
-2. Double-click it. It installs for you alone: no administrator prompt, no
-   machine-wide changes, nothing written outside your profile.
-3. The installer puts the program in `%LOCALAPPDATA%\Programs\LocalReel`, adds a
-   Start Menu shortcut and a desktop shortcut named *LocalReel*, and registers
-   the program in **Apps & Features**.
-
-The setup program opens a window: it shows the program folder and the library
-folder, lets you change either one (the library can sit on another drive), lets
-you choose which shortcuts to create, shows progress, and offers to start
-LocalReel when it finishes. The window follows the Windows display language:
-Chinese and English today. Pass `/lang=zh` or `/lang=en` to override, `/S` for an
-unattended install, `/D=<folder>` for the program folder, or `/data=<folder>` for
-the library.
-
-Uninstalling from Apps & Features removes the program and the shortcuts but
-keeps the library. Add `/removedata` to remove the library as well.
-
-## Option B - MSI (all users)
-
-The MSI installs for every account on the machine, so it asks for administrator
-rights. Use it when several Windows accounts should share one installation.
+One download installs either shape, and needs no administrator: the package is
+scoped to the current user, so nothing is written outside your profile.
 
 1. Download `localreel-<version>-x64.msi`.
-2. Double-click it and pick a folder (default `%LOCALAPPDATA%\Programs\LocalReel`).
-3. Unattended installs can pass the folder explicitly:
+2. Double-click it. The wizard shows the license, the install directory
+   (default `%LOCALAPPDATA%\Programs\LocalReel`) and a **feature tree**.
+3. Leave **Desktop window** ticked for the Electron window, or untick it to
+   install the server and tray icon only and use the browser.
+4. The wizard adds a Start Menu shortcut, a desktop shortcut and an entry in
+   **Apps & Features**.
+
+Changing your mind later does not need a reinstall — Apps & Features → **Modify**
+adds or removes the window, and the library is untouched:
 
 ```powershell
-msiexec /i localreel-0.5.0-x64.msi INSTALLFOLDER="D:\Apps\LocalReel" /qn
+msiexec /i localreel-<version>-x64.msi ADDLOCAL=DesktopShell   # add the window
+msiexec /i localreel-<version>-x64.msi REMOVE=DesktopShell     # browser only
 ```
 
-Windows Installer cannot keep this package per-user when an administrator runs
-it: it registers machine-wide. For a strictly per-user install use Option A.
+Unattended installs:
+
+```powershell
+msiexec /i localreel-0.6.0-x64.msi /qn
+msiexec /i localreel-0.6.0-x64.msi /qn INSTALLFOLDER="D:\Apps\LocalReel"
+msiexec /i localreel-0.6.0-x64.msi /qn ADDLOCAL=Core           # browser only
+```
+
+Uninstalling removes the program, the shortcuts and the registration and **keeps
+the library**; the wizard asks once whether to delete it too (unticked by
+default).
 
 ### "Could not set file security for file 'X:\Config.Msi\....rbf'"
 
 Windows Installer keeps its rollback files in a `Config.Msi` folder at the root
 of every volume it writes to. If that folder already exists and its permissions
 belong to another account — usually left behind by an earlier elevated install —
-the per-user installer cannot change them, and the wizard stops with `Error: 5`.
+the wizard stops with `Error: 5`.
 
 Pick one:
 
@@ -105,17 +102,17 @@ Pick one:
 The message names the volume that needs this and is not specific to LocalReel.
 The same repair is wrapped in scripts/fix-config-msi.ps1 (elevated, -Drive D:); it probes the folder first and refuses to run while an install is in progress.
 
-## Option C - portable zip
+## Option B - portable zip
 
 ```powershell
 # extract the zip, then from inside it:
-.\install.ps1 -InstallDir 'D:\Apps\LocalReel'
-# other switches: -DesktopShortcut, -StartOnLogin, -NoShortcuts
+.\localreel.exe doctor
+.\localreel.exe serve
 ```
 
-Without `-InstallDir` it installs to `%LOCALAPPDATA%\Programs\LocalReel` and writes an
-`install.json` manifest. You can also run the package in place
-(`.\localreel.exe doctor`, `.\localreel.exe serve`) without installing.
+The zip is for running in place or moving to a machine without an installer. It
+registers nothing, adds no shortcut, and updating it means replacing the folder.
+Use the MSI if you want Apps & Features to track the install.
 
 ## First run
 
@@ -123,8 +120,9 @@ Without `-InstallDir` it installs to `%LOCALAPPDATA%\Programs\LocalReel` and wri
    LocalReel** on the last wizard page. The app starts with a **tray icon**, the
    browser follows at <http://127.0.0.1:3001>, and the console window hides
    itself. Right-click the tray icon to **open the UI** or **quit**.
-2. Create the **owner account**: a username and a password of at least eight
-   characters. This account manages the household.
+2. There is no sign-in to get past: the app opens into your library. Accounts
+   are optional — turn them on under Admin → Settings → Sign-in if more than one
+   person uses the machine, or before enabling LAN access.
 3. Open **Admin 鈫?Add a folder**, paste a path (`D:\Media`, `/volume1/media`, a
    mounted share) and press **Add and scan**. Scanning is a background job:
    metadata and thumbnails arrive progressively and the progress is visible in
@@ -147,12 +145,17 @@ Starting LocalReel again while it runs just reopens the UI. If another program
 holds the port, the server moves to the next free one and prints the address it
 used.
 
-## Accounts
+## Accounts (optional)
 
-The owner can create one viewer account per person under **Admin 鈫?Accounts**.
-The library is shared; progress, likes and favourites are per account.
-Disabling an account ends its sessions immediately, and resetting a password
-signs that account out everywhere.
+LocalReel runs without accounts by default: one person, one machine, no sign-in
+to get past. Turn them on under **Admin → Settings → Sign-in** when more than one
+person uses the machine, or before enabling LAN access — enabling remote access
+requires it.
+
+With sign-in on, the owner creates one viewer account per person under
+**Admin → Accounts**. The library is shared; progress, likes and favourites are
+per account. Disabling an account ends its sessions immediately, and resetting a
+password signs that account out everywhere.
 
 ## Where things live
 
@@ -178,15 +181,15 @@ Override with `LOCALREEL_DATA_DIR`, `LOCALREEL_LOG_DIR`, `LOCALREEL_CONFIG`,
 
 ## Upgrade and uninstall
 
-- **per-user setup**: install a newer `*-setup.exe` over the old one; it replaces
-  the program and keeps the library. Apps & Features removes it, or run
-  `localreel-setup.exe /uninstall` from the install folder. Add `/removedata` to
-  remove the library too.
-- **MSI**: installing a newer version upgrades in place (data is untouched).
-  `msiexec /x localreel-<version>-x64.msi` uninstalls the program; the untracked
-  `data\` folder is kept.
-- **zip**: run `.\uninstall.ps1` (keeps `data\` and `localreel.toml`), or
-  `.\uninstall.ps1 -RemoveData` for a full removal.
+- **MSI**: installing a newer version upgrades in place (the library is
+  untouched). `msiexec /x localreel-<version>-x64.msi` uninstalls the program;
+  the wizard asks once whether to delete the library, and the answer is "keep"
+  unless you tick the box. Scripted: add `REMOVE_DATA=1` to delete it too.
+- **in-app update**: Admin → Overview → **Download** then **Install now**. The
+  server downloads the signed MSI, stops, and lets Windows Installer replace the
+  program. An installation made with a 0.5.x `setup.exe` is migrated the same
+  way, because the MSI is per-user too.
+- **zip**: replace the folder; nothing else is registered.
 
 ## Start at login (optional)
 

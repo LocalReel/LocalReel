@@ -1,4 +1,4 @@
-name: smoke
+﻿name: smoke
 
 # Nightly check that the components on `main` still build the product.
 #
@@ -57,7 +57,6 @@ jobs:
         with:
           workspaces: |
             localreel-core
-            product/installer/setup
 
       - name: Install web dependencies
         working-directory: localreel-web

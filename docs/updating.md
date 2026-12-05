@@ -15,10 +15,10 @@ nothing is downloaded or installed until an administrator asks for it.
    version that is not newer, and download the installer for this platform.
    HTTPS only; the file is written as `.part` and renamed only after the size
    and SHA-256 match the manifest.
-3. **Install.** *Install and restart* hands the verified installer to
-   `localreel-setup.exe` with `/S /wait /launch` and stops the server. The
-   installer waits for the process to exit, replaces the program, and starts it
-   again. The page reconnects once the server is back.
+3. **Install.** *Install and restart* starts a short PowerShell sequencer: it
+   waits for this process to exit, then runs
+   `msiexec /i <downloaded>.msi /qb /norestart`. Windows Installer replaces the
+   program, and the page reconnects once the server is back.
 
 Nothing is installed in the background, no channel is switched, and no
 downgrade is offered.
@@ -27,13 +27,16 @@ downgrade is offered.
 
 | Installed as | Button | Why |
 |---|---|---|
-| Per-user setup (`%LOCALAPPDATA%\Programs\LocalReel`) | yes | no elevation needed, the setup replaces itself |
-| MSI (`Program Files`) | no | replacing it requires an administrator; the card links to the release page |
+| Per-user MSI (`%LOCALAPPDATA%\Programs\LocalReel`) | yes | the package is scoped to the user, so `msiexec` needs no elevation |
+| Per-user `setup.exe` from 0.5.x | yes | same scope; the update installs the MSI over it |
+| Machine-wide MSI (`Program Files`) | no | replacing it requires an administrator; the card links to the release page |
 | zip / tarball / build directory | no | there is no installer to hand over |
 | Docker image, Synology package | no | update those with `docker pull` and the package centre |
 
 The card always says which case applies, so a button is never shown that would
-fail.
+fail. Installing the MSI somewhere other than the per-user programs folder makes
+the updater treat the installation as a bare copy and stop applying updates
+itself — keep the default folder.
 
 ## Configuration
 
@@ -85,7 +88,8 @@ public key, then switching the secret for the next one.
 - **"this release has no build for windows-x64"** — the release did not attach
   an installer for this platform. Check the workflow log.
 - **"this installation cannot update itself (system_msi)"** — download the new
-  installer or MSI from the release page.
-- **The install button stops at "installing"** — the setup replaces the program
+  MSI from the release page.
+- **The install button stops at "installing"** — Windows Installer takes over
   after the server exits; give it a minute and reload. If the new version does
-  not start, run the new setup again by hand.
+  not start, run the MSI by hand; it upgrades the existing installation in
+  place.

@@ -12,9 +12,84 @@
 
 const { spawn } = require('node:child_process')
 const path = require('node:path')
+const { readFileSync } = require('node:fs')
 
-const DEFAULT_PORT = 3101
+/**
+ * The server's own default. It must match `[server] port` in the core config,
+ * otherwise the window looks at a port nothing is listening on, starts a second
+ * server of its own, and two processes end up sharing one database.
+ */
+const DEFAULT_PORT = 3001
+
+/**
+ * The development port. `localreel-core/scripts/dev.ps1` listens here, so a
+ * window opened from a checkout finds the dev server instead of starting one.
+ */
+const DEV_PORT = 3101
+
 const HEALTH_PATH = '/api/v1/health'
+
+/** Where the server keeps its configuration, when it is a packaged install. */
+function configCandidates(env = process.env) {
+  const candidates = []
+  if (env.LOCALREEL_CONFIG) candidates.push(env.LOCALREEL_CONFIG)
+  if (env.LOCALREEL_DATA_DIR) candidates.push(path.join(env.LOCALREEL_DATA_DIR, 'localreel.toml'))
+  if (env.LOCALAPPDATA) candidates.push(path.join(env.LOCALAPPDATA, 'LocalReel', 'localreel.toml'))
+  if (env.XDG_CONFIG_HOME) candidates.push(path.join(env.XDG_CONFIG_HOME, 'localreel', 'localreel.toml'))
+  return candidates
+}
+
+/**
+ * The `[server] port` in a config file, without a TOML parser.
+ *
+ * Only the one key is needed, and the file is optional: an unreadable or
+ * mangled file must not stop the window from opening.
+ */
+function portFromConfig(file) {
+  if (!file) return null
+  let text
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+  let section = ''
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const header = line.match(/^\[([^\]]+)\]$/)
+    if (header) {
+      section = header[1].trim()
+      continue
+    }
+    if (section !== 'server') continue
+    const pair = line.match(/^port\s*=\s*(\d+)\s*(?:#.*)?$/)
+    if (pair) {
+      const port = Number.parseInt(pair[1], 10)
+      if (Number.isInteger(port) && port > 0 && port <= 65535) return port
+    }
+  }
+  return null
+}
+
+/**
+ * Ports worth probing before starting anything of our own, in order.
+ *
+ * Only ports this installation could plausibly be using: the one in its own
+ * config file, then the server's default. The development port is deliberately
+ * absent — a window opened over a checkout must not attach itself to a dev
+ * server with a different library.
+ */
+function candidatePorts(env = process.env) {
+  if (env.LOCALREEL_PORT) return [resolvePort(env)]
+  const ports = []
+  for (const file of configCandidates(env)) {
+    const configured = portFromConfig(file)
+    if (configured) ports.push(configured)
+  }
+  ports.push(DEFAULT_PORT)
+  return [...new Set(ports)]
+}
 
 /** Where the window should point. Relative API calls in the UI resolve here. */
 function baseUrl(port) {
@@ -104,14 +179,21 @@ async function ensureServer({
   intervalMs = 250,
   log = () => {},
 } = {}) {
-  const port = resolvePort(env)
-  const url = baseUrl(port)
-
-  const existing = await probe(fetchImpl, url)
-  if (existing) {
-    log(`attached to an existing server on ${url}`)
-    return { child: null, spawned: false, url, health: existing }
+  // Attach to a server that is already running before starting one. Probing the
+  // configured and development ports is what stops the window from opening a
+  // second server against the database the first one is using.
+  const ports = candidatePorts(env)
+  for (const candidate of ports) {
+    const candidateUrl = baseUrl(candidate)
+    const existing = await probe(fetchImpl, candidateUrl)
+    if (existing?.status) {
+      log(`attached to an existing server on ${candidateUrl}`)
+      return { child: null, spawned: false, url: candidateUrl, health: existing }
+    }
   }
+
+  const port = ports[0]
+  const url = baseUrl(port)
 
   const candidates = serverCandidates({ env, appPath, resourcesPath })
   for (const binary of [...new Set(candidates)]) {
@@ -181,7 +263,11 @@ function stopServer(child, { graceMs = 8000, kill = true } = {}) {
 
 module.exports = {
   DEFAULT_PORT,
+  DEV_PORT,
   baseUrl,
+  candidatePorts,
+  configCandidates,
+  portFromConfig,
   resolvePort,
   serverCandidates,
   probe,

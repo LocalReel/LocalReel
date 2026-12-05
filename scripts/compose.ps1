@@ -9,6 +9,8 @@ param(
     [string]$Profile = 'release',
     [switch]$SkipBuild,
     [switch]$SkipWeb,
+    # Kept so an older invocation keeps working; the per-user setup.exe it used
+    # to skip no longer exists.
     [switch]$SkipSetup,
     [switch]$BuildMsi,
     [string]$FfmpegDir,
@@ -166,7 +168,7 @@ if (Test-Path -LiteralPath (Join-Path $desktopPayload 'LocalReel.exe')) {
 Copy-Item -LiteralPath (Join-Path $core 'localreel.toml.example') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $stage
-foreach ($script in @('install.ps1', 'uninstall.ps1', 'install-task.ps1', 'fix-config-msi.ps1')) {
+foreach ($script in @('fix-config-msi.ps1')) {
     Copy-Item -LiteralPath (Join-Path $root "scripts\$script") -Destination $stage
 }
 
@@ -233,12 +235,14 @@ $quickStart = @"
 LocalReel $version ($arch)
 
 Quick start (Windows):
-  1. Optional one-click install: .\install.ps1 [-InstallDir <path>]
-     (default: %LOCALAPPDATA%\LocalReel, Start Menu shortcut included)
-     Uninstall later with .\uninstall.ps1 (keeps data unless -RemoveData).
-  2. Or run in place: copy localreel.toml.example to localreel.toml,
-     edit [data], then .\localreel.exe doctor && .\localreel.exe serve.
-  3. Optional: start at logon via Task Scheduler: .\install-task.ps1
+  1. Recommended: run the MSI (localreel-$version-x64.msi). It installs for the
+     current user, offers a "Desktop window" feature, and can be removed from
+     Apps & Features -> Modify or Uninstall. Uninstalling keeps your library
+     unless you tick the box that asks to delete it.
+  2. Or run in place from this folder: copy localreel.toml.example to
+     localreel.toml, edit [data], then .\localreel.exe doctor && .\localreel.exe serve.
+  3. Optional: start at logon with `.\localreel.exe autostart enable`
+     (or turn it on in Settings inside the app).
   4. Optional: put ffmpeg.exe/ffprobe.exe in ffmpeg\bin, or run tools\fetch-ffmpeg.ps1.
   5. Open http://127.0.0.1:3001
 
@@ -282,23 +286,14 @@ Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $($zipInfo.Name)" -Encodin
 Write-Host "package: $($zipInfo.FullName) ($([math]::Round($zipInfo.Length / 1MB, 1)) MiB)"
 Write-Host "sha256:  $hash"
 
-# --- per-user setup (default) ------------------------------------------------
-# Windows Installer cannot keep a per-user install per-user once an
-# administrator runs it, so the recommended download is an installer that does
-# the per-user work itself. Building it is cheap: the payload is the zip above.
-if (-not $SkipSetup) {
-    # Two editions: the server-only installer is the thin download, and the
-    # desktop installer carries the shell. Both install the same product into
-    # the same folder; the updater picks the one that matches what is installed.
-    $hasShell = Test-Path -LiteralPath (Join-Path $stage 'desktop\LocalReel.exe')
-    Write-Host 'building per-user setup (server edition)...'
-    & (Join-Path $PSScriptRoot 'build-setup.ps1') -Stage $stage -Version $version -Exclude @('desktop') -Output (Join-Path $outDir "$stageName-setup.exe")
-    if ($hasShell) {
-        Write-Host 'building per-user setup (desktop edition)...'
-        & (Join-Path $PSScriptRoot 'build-setup.ps1') -Stage $stage -Version $version -Output (Join-Path $outDir "$stageName-desktop-setup.exe")
-    } else {
-        Write-Host 'desktop setup skipped: no shell in the stage'
-    }
+# --- Windows installer -------------------------------------------------------
+# One MSI is the only installer. It is per-user scoped, so it needs no
+# administrator, and it carries the desktop window as a feature: the same
+# download installs either shape and Apps & Features -> Modify switches between
+# them. The self-made setup.exe that 0.5.x shipped is gone; `-SkipSetup` is kept
+# as a no-op so an older CI invocation does not fail.
+if (-not $BuildMsi) {
+    Write-Host 'no MSI requested (-BuildMsi); the zip is still usable on its own'
 }
 
 # --- optional MSI ------------------------------------------------------------
