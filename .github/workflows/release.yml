@@ -277,8 +277,10 @@ jobs:
           deb="$(ls -1 product/dist/localreel_*_amd64.deb | tail -1)"
           dpkg-deb -x "$deb" /tmp/deb
           /tmp/deb/usr/bin/localreel --version
-          LOCALREEL_DATA_DIR=/tmp/lr-data /tmp/deb/usr/bin/localreel doctor | grep -q "web:       embedded"
-          dpkg-deb --info "$deb" | grep -q "Package: localreel"
+          LOCALREEL_DATA_DIR=/tmp/lr-data /tmp/deb/usr/bin/localreel doctor > /tmp/doctor.txt
+          grep -q "web:       embedded" /tmp/doctor.txt
+          dpkg-deb --info "$deb" > /tmp/deb.txt
+          grep -q "Package: localreel" /tmp/deb.txt
           appimage="$(ls -1 product/dist/*.AppImage 2>/dev/null | tail -1 || true)"
           if [ -n "$appimage" ]; then
             "$appimage" --appimage-extract-and-run --version
@@ -352,9 +354,14 @@ jobs:
           app="product/dist/LocalReel.app"
           test -x "$app/Contents/MacOS/localreel"
           "$app/Contents/MacOS/localreel" --version
+          # The bundle must carry the embedded UI. Capture first: piping a program
+          # straight into `grep -q` closes its stdout as soon as the pattern
+          # matches, and a process that is still writing then sees a broken pipe.
           LOCALREEL_DATA_DIR="$RUNNER_TEMP/lr-data" "$app/Contents/MacOS/localreel" doctor \
-            | grep -q "web:       embedded"
-          codesign -dv --verbose=2 "$app" 2>&1 | grep -q "Signature=adhoc"
+            > "$RUNNER_TEMP/doctor.txt"
+          grep -q "web:       embedded" "$RUNNER_TEMP/doctor.txt"
+          codesign -dv --verbose=2 "$app" > "$RUNNER_TEMP/codesign.txt" 2>&1
+          grep -q "Signature=adhoc" "$RUNNER_TEMP/codesign.txt"
           dmg="$(ls -1 product/dist/*.dmg | tail -1)"
           hdiutil imageinfo "$dmg" >/dev/null
 
@@ -377,7 +384,8 @@ jobs:
           # Default: no sign-in. The library is open and the owner is implicit,
           # which is the shape a fresh install of this app is supposed to have.
           start
-          curl -fsS http://127.0.0.1:3911/api/v1/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:3911/api/v1/health > /tmp/health.json
+          grep -q '"status":"ok"' /tmp/health.json
           status="$(curl -fsS http://127.0.0.1:3911/api/v1/auth/status)"
           echo "$status"
           echo "$status" | grep -q '"require_sign_in":false'
@@ -463,7 +471,8 @@ jobs:
           grep -q '^package="localreel"' /tmp/spk/INFO
           grep -q '^adminport="3001"' /tmp/spk/INFO
           grep -q '^arch=".*x86_64.*"' /tmp/spk/INFO
-          tar -tzf /tmp/spk/package.tgz | grep -qx './bin/localreel'
+          tar -tzf /tmp/spk/package.tgz > /tmp/spk-payload.txt
+          grep -qx './bin/localreel' /tmp/spk-payload.txt
           for script in /tmp/spk/scripts/*; do sh -n "$script"; done
           python3 -c "import json;json.load(open('/tmp/spk/conf/privilege'));print('privilege json ok')"
 
@@ -519,8 +528,10 @@ jobs:
             sleep 2
           done
           if [ "$ok" -ne 1 ]; then docker logs lr; docker rm -f lr; exit 1; fi
-          curl -fsS http://127.0.0.1:3001/api/v1/auth/status | grep -q '"setup_required":true'
-          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/v1/media | grep -qx '401'
+          curl -fsS http://127.0.0.1:3001/api/v1/auth/status > /tmp/status.json
+          grep -q '"setup_required":true' /tmp/status.json
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/api/v1/media)"
+          test "$code" = 401
           docker rm -f lr
 
   # Each architecture is built on a native runner: arm64 NAS boxes are half the
