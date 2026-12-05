@@ -8,14 +8,14 @@
       "path": "../localreel-core",
       "version": "0.5.10",
       "provides": "localreel-server binary (kernel + media domain + HTTP API)",
-      "commit": "5f02d2bfb11cb8837a07b972fa0b01fc8af7013d"
+      "commit": "3ddfe03d2dda7f9efc8a4d494dec63f6c7ae4904"
     },
     "web": {
       "repository": "https://github.com/LocalReel/localreel-web.git",
       "path": "../localreel-web",
       "version": "0.5.10",
       "provides": "React UI static build (dist/) embedded by the core binary",
-      "commit": "6dc70355d42780b29054f20f8d027858e305c8bf"
+      "commit": "65436e02f461aee4499660fe2aeac64a2ffe7ec8"
     }
   }
 }
