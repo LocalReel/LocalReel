@@ -40,6 +40,22 @@ web  ->  api  ->  media  ->  kernel
 `web -> api` is an **HTTP contract** (`/api/v1`), not a compile-time crate
 dependency: the UI is static files, embedded into the binary as bytes.
 
+## Surfaces
+
+One server and one library are reached through three surfaces (details and the
+route table live in [surfaces.md](surfaces.md)):
+
+| Surface | Where | Owns |
+|---|---|---|
+| Admin console | desktop shell at `/admin`, browser at `/admin`, or a Docker/NAS browser | sources, videos, accounts, devices, plugins, jobs, cache, backup, audit, server settings; can also watch |
+| Consumer web | browser at `/`, `/library`, `/reels` | the Douyin-style feed, library, player and per-account state |
+| Android app | `localreel-android` | native Flow, library, Show/Watch and device settings |
+
+The desktop edition opens the admin console by default; the same window's rail
+reaches the consumer pages. A headless Docker/NAS deployment uses the admin
+console from a browser. The admin boundary is enforced by the API, not by
+hiding navigation.
+
 ## Component responsibilities and boundaries
 
 ### `localreel-core` — Rust server and `localreel` binary
@@ -73,10 +89,19 @@ kept strictly apart from an installed release (port 3001).
 
 ### `localreel-web` — React + TypeScript + Vite UI
 
-Pages: Library (`/`), Reels (`/watch`), Admin (`/admin`), plus a first-run
-setup / sign-in gate in front of all three. The UI talks to the
-server only through `/api/v1` over relative same-origin URLs, so the same build
-works behind the embedded server, a reverse proxy or a Docker container.
+Pages: the same build serves two surfaces, split by route, role and navigation
+(see [surfaces.md](surfaces.md)):
+
+- **Consumer web** — Home (`/`), Library (`/library`), Show (`/show/:id`),
+  player (`/watch/:id`), the Douyin-style vertical **Reels** (`/reels`) and
+  device settings (`/settings`).
+- **Admin console** — `/admin` and its sub-pages, plus the top-level plugin
+  manager (`/plugins`). Every admin endpoint is role-gated on the server; the
+  navigation only hides what the account cannot use.
+
+The UI talks to the server only through `/api/v1` over relative same-origin
+URLs, so the same build works behind the embedded server, a reverse proxy or a
+Docker container.
 
 Owns the bilingual presentation (Simplified Chinese / English): two flat
 dictionaries with compile-time key parity and a runtime test, a 中文 / EN switch

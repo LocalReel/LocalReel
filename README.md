@@ -13,12 +13,15 @@ composition of the components, and the documentation. The server, the UI, the
 desktop shell and the format crate are separate repositories, each independently
 buildable, testable and releasable. See [docs/architecture.md](docs/architecture.md).
 
-## Two ways to run the same library
+## Two editions, one server
+
+The edition decides *how the app is packaged and opened*, not what the library
+contains. Either edition serves all three surfaces below.
 
 | | Server edition | Desktop edition |
 |---|---|---|
 | What you get | The server and its web UI | The same server **plus** a desktop window |
-| How you open it | A browser at `127.0.0.1:3001` | A normal application window (Electron) |
+| How you open it | A browser at `127.0.0.1:3001` | A normal application window (Electron), opening the admin console |
 | Windows installer | ~6 MB | ~124 MB |
 | Best for | A NAS, a spare machine, phones and tablets on the same network | A laptop or a desktop where the app *is* the way in |
 
@@ -28,6 +31,48 @@ replaces the other when installed — you will not end up with two entries point
 at one directory. In-app updates follow the edition that is installed: a server
 installation is never handed a 300 MB desktop package, and a desktop
 installation keeps its shell when it updates.
+
+## Android app
+
+`localreel-android/` is a native Android client for the same server, built with
+Expo and React Native. It connects over the LAN, signs in with a LocalReel
+account and keeps a device token in the Android keystore; the password is never
+stored on the phone. The token is a bearer credential, so the native player can
+authenticate its own media requests.
+
+- **Flow** — a full-screen vertical feed with tap-to-pause, double-tap-to-like,
+  hold-for-2× and drag-to-seek. Only the visible card mounts a player.
+- **Home and Library** — continue watching, recently added, series, search and
+  All / Continue / Saved filters over the server's library.
+- **Show and Watch** — an episode wall, the native player, resume from the
+  server position, progress written back to the account, and next episode.
+- **Settings** — the dark *Screening room* and warm *Paper* themes, four accents,
+  playback preferences, keep-screen-on and an HLS-first compatible mode.
+  Disconnecting revokes the device token.
+- The console lists paired phones under **Accounts → Paired devices** and can
+  sign one out immediately.
+
+The Flow and settings interaction model is adapted from
+[ChanMo/TikLocal](https://github.com/ChanMo/TikLocal) and its LumaFold native
+client (MIT). The code is an independent React Native implementation; the
+LocalReel names, colours, protocol and product are ours. The app is a client
+for an existing server — it is not bundled with the Windows/Linux installers.
+Its build instructions live in the `localreel-android/` component README.
+
+## One server, three surfaces
+
+The same library is reached through three surfaces:
+
+| Surface | Where | For |
+|---|---|---|
+| **Admin console** | the desktop window (opens at `/admin`), a browser at `/admin`, or a Docker/NAS deployment | sources, videos, accounts, paired devices, plugins, jobs, cache, backup, audit, server settings — and watching the library |
+| **Consumer web** | a browser at `/`, `/library` and `/reels` | the Douyin-style feed, library, player and per-account progress |
+| **Android app** | `localreel-android` | the native Flow feed, library, Show/Watch and device settings |
+
+The admin console can watch; the consumer surfaces cannot administer. The
+desktop shell is the GUI admin client for Windows/macOS/Linux; a headless
+Docker/NAS deployment uses the same console from a browser. The routes, gates
+and deployment forms are documented in [docs/surfaces.md](docs/surfaces.md).
 
 ## What it does
 
@@ -59,9 +104,13 @@ installation keeps its shell when it updates.
   downloads, and are rate-limited separately from the rest of the server.
 - **Phones on the same Wi-Fi** — off by default. The console offers to turn it on
   and shows the address to type; nothing changes until you accept.
-- **Plugins** — a first-class module in the rail: install a signed package, see
-  what it asks for, grant capabilities per version, read its logs, and see the
-  icon its manifest declares.
+- **Plugins** — an administrator module in the rail: install a signed package,
+  see what it asks for, grant capabilities per version, manage its secret
+  handles, see and revoke the host-owned schedules it asked for, read its logs
+  and audit trail, check the verification chain and its signed chain head, and
+  see how much plugin storage it uses. Enabling or disabling persists to the
+  config so it survives a restart. Viewers have no plugin surface: plugins
+  extend the host, not the watching experience.
 - **Admin** — folders, accounts, sessions, jobs, scan history and issues, cache
   GC, backup/restore, an append-only audit of administrator actions, and the
   running server's configuration.
@@ -199,7 +248,8 @@ The components are deliberately separable:
 
 ## Documentation
 
-- [Install guide](docs/install.md) · [Windows service](docs/service.md) ·
+- [Install guide](docs/install.md) · [Surfaces](docs/surfaces.md) ·
+  [Windows service](docs/service.md) ·
   [Linux](docs/linux.md) · [macOS](docs/macos.md) · [Docker](docs/docker.md) ·
   [Reverse proxy](docs/reverse-proxy.md)
 - [Architecture](docs/architecture.md) · [Building from source](docs/building.md)

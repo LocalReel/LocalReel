@@ -296,6 +296,15 @@ test('navigation compares exact origins rather than URL prefixes', () => {
   }
 })
 
+test('the desktop window opens the console, not the consumer home', () => {
+  const { startUrl } = require('../src/navigation')
+  // The desktop edition is the administrator's client. The consumer pages stay
+  // one click away in the console rail, so the entry route is /admin.
+  assert.equal(startUrl('http://127.0.0.1:3101'), 'http://127.0.0.1:3101/admin')
+  assert.equal(startUrl('http://127.0.0.1:3101/'), 'http://127.0.0.1:3101/admin')
+  assert.equal(startUrl('https://nas.local:3001'), 'https://nas.local:3001/admin')
+})
+
 test('stopping nothing is a success, not an error', async () => {
   assert.equal(await stopServer(null), true)
   const already = fakeChild()

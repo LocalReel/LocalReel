@@ -2,8 +2,13 @@
 
 An Electron window onto the LocalReel server that is already running on this
 machine. It is a shell, not a second copy of the app: the window loads
-`http://127.0.0.1:<port>`, so the UI keeps its cookie session, its relative API
-paths and its CSP exactly as a browser would see them.
+`http://127.0.0.1:<port>/admin`, so the UI keeps its cookie session, its
+relative API paths and its CSP exactly as a browser would see them.
+
+The desktop edition is the **administrator's window**: it opens the console
+(sources, accounts, plugins, jobs, settings). The console rail still reaches the
+consumer surfaces — Library and Reels — so the same window can also watch the
+library; viewer accounts should use the browser or the Android app.
 
 ## Running it
 

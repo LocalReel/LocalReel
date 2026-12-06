@@ -20,7 +20,7 @@ const path = require('node:path')
 const { writeFile } = require('node:fs/promises')
 
 const { ensureServer, stopServer } = require('./server')
-const { isSameOrigin } = require('./navigation')
+const { isSameOrigin, startUrl } = require('./navigation')
 
 let serverChild = null
 let stopping = false
@@ -87,7 +87,11 @@ async function boot() {
   }
 
   log(`server ${result.health.version} is ${result.health.status} at ${result.url}`)
-  const window = createWindow(result.url)
+  // The desktop edition is the administrator's window: it opens the console,
+  // where sources, accounts, plugins, jobs and settings live. The console's
+  // rail still reaches the consumer surfaces (Library and Reels), so an
+  // administrator can watch from the same window without a second app.
+  const window = createWindow(startUrl(result.url))
 
   // The server going away is either a crash or an install taking the files. In
   // both cases a window pointing at nothing is worse than no window, and during

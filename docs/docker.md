@@ -116,5 +116,6 @@ docker compose down -v       # deletes data
   was not exercised.
 - The runtime image includes Debian ffmpeg 5.1 (larger image, codec set differs
   from a custom ffmpeg build).
-- No GPU acceleration, HLS output or authentication.
+- No GPU acceleration or bundled HLS packager in the image; the server's
+  sign-in, accounts and device tokens work the same as on a desktop install.
 - Bind-mounted media must be readable by uid 10001.
