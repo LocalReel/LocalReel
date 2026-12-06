@@ -15,7 +15,7 @@
       "path": "../localreel-web",
       "version": "0.5.12",
       "provides": "React UI static build (dist/) embedded by the core binary",
-      "commit": "c8e9446236eb1746afb16dc4223cf12fd15c41ae"
+      "commit": "931491ad2e145300aeea8a8308bc9ee8df93d5dd"
     }
   }
 }
