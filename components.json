@@ -1,21 +1,21 @@
 {
   "product": "LocalReel",
-  "version": "0.5.13",
+  "version": "0.5.14",
   "description": "A private, scrollable streaming app for your own library. This repository only composes the components; each component stays independently buildable and testable.",
   "components": {
     "core": {
       "repository": "https://github.com/LocalReel/localreel-core.git",
       "path": "../localreel-core",
-      "version": "0.5.13",
+      "version": "0.5.14",
       "provides": "localreel-server binary (kernel + media domain + HTTP API)",
-      "commit": "ec813d55da25b50648832179d9a7adb575befe5a"
+      "commit": "b75822aa4416a9552b706ae836761e4b5e0794c1"
     },
     "web": {
       "repository": "https://github.com/LocalReel/localreel-web.git",
       "path": "../localreel-web",
-      "version": "0.5.13",
+      "version": "0.5.14",
       "provides": "React UI static build (dist/) embedded by the core binary",
-      "commit": "3e9ca4ae9aee0a5ff6611111370bad23022216c7"
+      "commit": "8eb79a73ec716720a3148ef999120db80d7d5691"
     }
   }
 }
