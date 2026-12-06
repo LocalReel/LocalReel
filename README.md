@@ -57,7 +57,12 @@ The Flow and settings interaction model is adapted from
 client (MIT). The code is an independent React Native implementation; the
 LocalReel names, colours, protocol and product are ours. The app is a client
 for an existing server — it is not bundled with the Windows/Linux installers.
-Its build instructions live in the `localreel-android/` component README.
+
+The app is **released on its own**: the APK and its checksum come from
+[localreel-android releases](https://github.com/LocalReel/localreel-android/releases),
+built by that repository's CI on a `v<version>` tag, and are not attached to the
+desktop product release. Its build instructions live in the
+`localreel-android/` component README.
 
 ## One server, three surfaces
 
