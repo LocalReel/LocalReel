@@ -121,7 +121,13 @@ pages under `/admin`.
 ## Plugins are an administrator surface
 
 Plugins extend **the host**, not the viewer's experience: a storage provider, a
-metadata source, a library importer. Consumers therefore have no plugin surface
+metadata source, a library importer, a category shelf.
+
+The category shelf is designed as a plugin capability: a plugin proposes
+collections of series it can see, the host validates them and the consumer
+Library exposes them as extra chips beside the built-in *All / Watching /
+Finished*. The contract — capability, storage, API, limits and the admin review
+step — is in [plugins/library-categories.md](plugins/library-categories.md). Consumers therefore have no plugin surface
 at all — there is nothing for a viewer to install, configure or approve — and
 `/plugins` is administrator-only by design, not as a stopgap.
 
