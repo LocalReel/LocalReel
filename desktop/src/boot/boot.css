@@ -1,0 +1,193 @@
+/* The boot window's own styles. Two files: the vendored tokens, then this. */
+
+/* The views are switched with the hidden attribute; a component rule that
+   sets display would silently beat it, and both would show at once. */
+[hidden] {
+  display: none !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background:
+    radial-gradient(120% 90% at 50% -20%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 60%),
+    var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  /* The frame is not a page: it must not scroll or show a caret. */
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+.frame {
+  display: grid;
+  gap: var(--space-6);
+  width: min(26rem, 100%);
+}
+
+.brand {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-kicker);
+  text-transform: uppercase;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--brand-word);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.status {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+
+/* An indeterminate bar: there is no percentage to show, and a fake one would
+   be a lie about how long the wait is. */
+.track {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+
+.pulse {
+  position: absolute;
+  inset-block: 0;
+  width: 38%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: sweep 1400ms var(--ease) infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(280%);
+  }
+}
+
+.failure-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.failure-body {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  /* Paths and error text must not widen the window. */
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+button {
+  min-height: 2.375rem;
+  padding: 0 var(--space-4);
+  border: var(--line-hair) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+button:hover {
+  border-color: var(--fg-faint);
+  background: var(--bg-hover);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: color-mix(in oklab, var(--accent) 86%, white);
+}
+
+.diagnostics {
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+
+.diagnostics summary {
+  cursor: pointer;
+}
+
+.diagnostics pre {
+  margin: var(--space-2) 0 0;
+  max-height: 8rem;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--bg-sunken);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Someone who asked the system not to animate meant it. */
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+}

@@ -29,4 +29,28 @@ function startUrl(baseUrl) {
   return `${trimmed}/admin`
 }
 
-module.exports = { isSameOrigin, startUrl }
+/**
+ * Where the boot window points someone when it fails.
+ *
+ * The server writes its rolling logs to a per-platform data directory; the
+ * shell only has to know where that is, not how it is laid out inside.
+ */
+function logsDirectory(env = process.env) {
+  if (env.LOCALREEL_LOG_DIR) return env.LOCALREEL_LOG_DIR
+
+  const os = require('node:os')
+  const path = require('node:path')
+  const home = os.homedir()
+
+  if (process.platform === 'win32') {
+    const roaming = env.APPDATA || path.join(home, 'AppData', 'Roaming')
+    return path.join(roaming, 'LocalReel', 'logs')
+  }
+  if (process.platform === 'darwin') {
+    return path.join(home, 'Library', 'Logs', 'LocalReel')
+  }
+  const state = env.XDG_STATE_HOME || path.join(home, '.local', 'state')
+  return path.join(state, 'localreel', 'logs')
+}
+
+module.exports = { isSameOrigin, startUrl, logsDirectory }

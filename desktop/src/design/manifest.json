@@ -1,0 +1,13 @@
+{
+  "generator": "localreel-design",
+  "tokenHash": "5a1cc5d145c96326f0c06df3b21239b9985d2b20ef789275be1b5f548b4564f5",
+  "files": {
+    "css/tokens.css": "4391509d54c7572028ddc96edcfe4b00ef5baf55c2f49f56a6df096010c01909",
+    "css/tailwind.css": "8a9cf6e2c19574fb2a42eedbd15bef1fc562135bfe9a71bc4ce737349f836f61",
+    "native/tokens.ts": "0b99d0c423a932255dcdcd3fdf3d2a16708b691139bd2eae70f7aad600cdcf4b",
+    "desktop/tokens.cjs": "f001ac54b5a7ff511f103b2b3ff0c56e1cf30ad6a6a645b0b86828b4d1e6dbf8",
+    "contrast-report.json": "d8cbaa8d41c1a5d1c11f58b75e9dd64a300f019aecacb8e589a301db0e80daa3",
+    "showcase.html": "0a3b61266ff1a3219524502196b16ea318ecdc0d9d0b7bb92e0054960f94a8e5",
+    ".hash": "fa9ea0278dd114bea2eae1047796eef6b45700e66e2267d10a704d7066e4f142"
+  }
+}

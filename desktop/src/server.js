@@ -178,10 +178,12 @@ async function ensureServer({
   attempts = 60,
   intervalMs = 250,
   log = () => {},
+  onPhase = () => {},
 } = {}) {
   // Attach to a server that is already running before starting one. Probing the
   // configured and development ports is what stops the window from opening a
   // second server against the database the first one is using.
+  onPhase('probing')
   const ports = candidatePorts(env)
   for (const candidate of ports) {
     const candidateUrl = baseUrl(candidate)
@@ -197,6 +199,7 @@ async function ensureServer({
 
   const candidates = serverCandidates({ env, appPath, resourcesPath })
   for (const binary of [...new Set(candidates)]) {
+    onPhase('starting')
     log(`starting ${binary}`)
     let child
     try {
@@ -219,6 +222,7 @@ async function ensureServer({
     child.once('exit', () => { failed = true })
     child.stdout?.on('data', chunk => log(String(chunk).trimEnd()))
     child.stderr?.on('data', chunk => log(String(chunk).trimEnd()))
+    onPhase('connecting')
     for (let attempt = 0; attempt < attempts && !failed; attempt += 1) {
       const health = await probe(fetchImpl, url)
       if (health?.status && !failed) return { child, spawned: true, url, health }
