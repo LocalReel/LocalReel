@@ -57,13 +57,13 @@ Rules:
 
 | Piece | Contract |
 |---|---|
-| Capability | `catalog.collections` (tier 1, side-effect free, read-only at render time) |
-| Ingest | `POST /api/v1/catalog/collections` from the plugin broker, validated as above; an invalid batch is rejected whole |
-| Storage | `catalog_collections` + `catalog_collection_items`, keyed by `(plugin_id, collection_id)`; items reference `series.key` |
-| Read | `GET /api/v1/collections` → `{ collections: [{ id, title, order, count, plugin_id }] }` |
-| Filter | `GET /api/v1/series?collection=<id>`; the server resolves membership, so the UI never receives the full library to filter |
-| Admin | Console → Catalog: a review list with counts, a preview of the first rows, enable/disable and delete |
-| Limits | 50 collections per plugin, 5,000 items each, 64 KB per batch |
+| Capability | `catalog.write` (draft mode); collections are an optional field of the same draft batch |
+| Ingest | `POST /api/v1/catalog/drafts` with `{ items, collections }`, authenticated by the plugin broker token; an invalid batch is rejected whole |
+| Storage | `plugin_collections` + `plugin_collection_items`, keyed by `(plugin_id, collection_id)`; items reference `series.key` |
+| Read | `GET /api/v1/collections` → `{ collections: [{ id, title, order, count, plugin_id, enabled }] }`; consumer sees enabled rows only |
+| Filter | `GET /api/v1/series?collection=<plugin>:<id>`; the server resolves membership, so the UI never receives the full library to filter |
+| Admin | Console → Plugins → *Plugin categories*: counts, enable/disable, delete |
+| Limits | 50 collections per plugin, 5,000 items each, 64 bytes per collection id |
 
 A plugin cannot mark a collection as "recommended", inject HTML, or choose a
 colour. Presentation stays in the web UI.
@@ -97,10 +97,22 @@ a plugin collection is a filter, not a second rendering path.
 
 - Library has **Videos / Series**, a series poster grid with title, episode
   count and watched progress, and the built-in *All / Watching / Finished*
-  chips. This is the layout the plugin contract plugs into.
-- The plugin capability above is **not implemented yet**: the host API, storage
-  and admin review are the next step. Until then, categories are computed from
-  the series summary and no plugin can add a chip.
+  chips. A plugin collection appears as an extra chip in the same row.
+- A plugin may submit `collections` alongside its `catalog.write` draft; the
+  host validates the batch, stores it in `plugin_collections` and
+  `plugin_collection_items`, and exposes only enabled shelves through
+  `GET /api/v1/collections`.
+- `GET /api/v1/series?collection=<id>` filters by the shelf's series keys, so
+  the consumer never receives the whole library to filter.
+- The console's **Plugins** page has a *Plugin categories* panel with the counts
+  and enable/disable/delete actions. Removing the plugin package does not delete
+  the rows; disabling hides the shelf.
+- The mobile watch sheet uses the same three tabs as the desktop rail, so the
+  collections are reachable on a phone.
+
+Not yet built: per-collection ordering controls in the console, and an example
+plugin package that ships shelves (the transport accepts them; no packaged
+plugin submits one yet).
 
 ## Why not a client-side plugin
 
