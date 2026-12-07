@@ -69,6 +69,44 @@ npm test
 server the window points at, when the shell may stop it, and the ordering that
 lets an installer replace files.
 
+It also covers the boot window, which is the one screen the shell owns rather
+than the server: that its page loads nothing remote and runs no inline script,
+that every `href`/`src` it names resolves **relative to the page** (a path one
+directory too shallow renders an unstyled window and fails nothing else), and
+that the colour the frame is painted with is the colour `tokens.css` declares.
+
+## The boot window
+
+`src/boot/` is a `file://` page shown between the click and the first answer
+from the server: it reports whether the shell is looking for a running server,
+starting one, or connecting, and turns into a failure screen — reason, details,
+"try again", "open the log folder", "quit" — instead of a native error box.
+
+`src/preload.js` is its only channel: `onStatus`, `onFailure`, `onTheme`,
+`retry`, `openLogs`, `quit`, `setTheme`, `platform`, exposed as `localreel`.
+
+## Design tokens
+
+The shell draws before any stylesheet can load, so it cannot read a CSS
+variable. `src/design/` is the design package's output, vendored:
+
+```
+src/design/css/tokens.css   the palette the boot page draws with
+src/design/css/fonts.css    the faces, so the wordmark is the app's wordmark
+src/design/css/*.woff2
+src/design/tokens.cjs       the colours a window frame needs, as data
+```
+
+Update it the same way the web app does:
+
+```powershell
+cd ..\..\localreel-design; node build.mjs
+cd ..\..\LocalReel\desktop
+Copy-Item ..\..\localreel-design\dist\css\* src\design\css\ -Force
+Copy-Item ..\..\localreel-design\dist\desktop\tokens.cjs src\design\tokens.cjs -Force
+npm test
+```
+
 ## Packaging
 
 ```powershell
