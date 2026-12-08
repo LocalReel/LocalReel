@@ -107,6 +107,10 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.resolve.outputs.version }}
         run: python product/scripts/check-release-versions.py --root . --version "$RELEASE_VERSION"
+      # The server names its sentences and the console translates them; nothing
+      # type-checks that agreement across the two repositories.
+      - name: Validate server message keys
+        run: python product/scripts/check-error-keys.py --root .
 
   desktop-tests:
     name: desktop and installer safety

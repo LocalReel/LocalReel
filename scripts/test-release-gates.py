@@ -15,6 +15,7 @@ def load(name):
     return module
 
 versions = load('check-release-versions')
+keys = load('check-error-keys')
 signatures = load('verify-update-signature')
 
 class ReleaseTests(unittest.TestCase):
@@ -116,6 +117,33 @@ class ReleaseTests(unittest.TestCase):
             manifest.write_bytes(b'{"version":"9.9.9"}')
             with self.assertRaises(subprocess.CalledProcessError): signatures.verify(root / 'correct.txt', manifest, signature)
             with self.assertRaises(ValueError): signatures.public_der('bad-key')
+
+    def test_server_message_keys_must_reach_both_dictionaries(self):
+        """A key on one side only is the silent failure this gate exists for."""
+        with tempfile.TemporaryDirectory(prefix='localreel-keys-test-') as directory:
+            root = Path(directory)
+            api = root / 'localreel-core/crates/localreel-api/src'
+            api.mkdir(parents=True)
+            (api / 'auth.rs').write_text(
+                'fn f() { x.with_message_key("api.error.known") }\n'
+                'fn g() { y.with_message_key("api.error.unknown") }\n'
+            )
+            i18n = root / 'localreel-web/src/i18n'
+            i18n.mkdir(parents=True)
+            (i18n / 'dict.en.ts').write_text("export const en = {\n  'api.error.known': 'Known.',\n}\n", encoding='utf-8')
+            (i18n / 'dict.zh.ts').write_text("export const zh = {\n  'api.error.known': '已知。',\n}\n", encoding='utf-8')
+
+            with self.assertRaises(SystemExit) as raised:
+                keys.check(root, 'localreel-core', 'localreel-web')
+            self.assertIn('api.error.unknown', str(raised.exception))
+
+            # Present in English but missing in Chinese is the same failure for a
+            # Chinese reader, so it fails too.
+            (api / 'auth.rs').write_text('fn f() { x.with_message_key("api.error.known") }\n')
+            (i18n / 'dict.zh.ts').write_text("export const zh = {\n}\n", encoding='utf-8')
+            with self.assertRaises(SystemExit) as raised:
+                keys.check(root, 'localreel-core', 'localreel-web')
+            self.assertIn('zh', str(raised.exception))
 
 if __name__ == '__main__':
     unittest.main()
