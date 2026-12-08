@@ -32,11 +32,70 @@ class ReleaseTests(unittest.TestCase):
                 (root / 'localreel-core').mkdir(exist_ok=True)
                 cargo = root / 'localreel-core/Cargo.toml'
                 cargo.write_text('[workspace.package]\nversion="0.5.8"\n')
-                versions.check(root, '0.5.8', product)
+                versions.check(root, '0.5.8', product, verify_pins=False)
                 cargo.write_text('[workspace.package]\nversion="0.5.7"\n')
-                with self.assertRaises(ValueError): versions.check(root, '0.5.8', product)
+                with self.assertRaises(ValueError): versions.check(root, '0.5.8', product, verify_pins=False)
                 cargo.write_text('[workspace.package]\nversion="0.5.8"\n')
-                with self.assertRaises(ValueError): versions.check(root, '0.5.9', product)
+                with self.assertRaises(ValueError): versions.check(root, '0.5.9', product, verify_pins=False)
+
+    def test_pinned_commit_must_declare_the_release_version(self):
+        """A bumped working tree must not make a stale pin look fine.
+
+        This is the failure that shipped: `localreel-core` was at 0.5.23 while
+        the manifest still named the 0.5.22 commit, so the gate passed locally
+        and the release job refused the tag.
+        """
+        with tempfile.TemporaryDirectory(prefix='localreel-pin-test-') as directory:
+            root = Path(directory)
+            manifest = {'version':'0.5.23','components':{
+                'core':{'version':'0.5.23','commit':''},
+                'web':{'version':'0.5.23','commit':''}}}
+            (root / 'product').mkdir()
+            for package in (root / 'localreel-web', root / 'product/desktop'):
+                package.mkdir(exist_ok=True)
+                (package / 'package.json').write_text(json.dumps({'version':'0.5.23'}))
+                (package / 'package-lock.json').write_text(json.dumps({'version':'0.5.23','packages':{'':{'version':'0.5.23'}}}))
+
+            def commit(repository, files, message):
+                for relative, text in files.items():
+                    path = repository / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text)
+                subprocess.run(['git','-C',str(repository),'add','-A'], check=True)
+                subprocess.run(['git','-C',str(repository),'commit','-qm',message], check=True)
+                return subprocess.check_output(['git','-C',str(repository),'rev-parse','HEAD'], text=True).strip()
+
+            for name in ('localreel-core', 'localreel-web'):
+                repository = root / name
+                subprocess.run(['git','init','-q','-b','main',str(repository)], check=True)
+                subprocess.run(['git','-C',str(repository),'config','user.email','test@localreel.invalid'], check=True)
+                subprocess.run(['git','-C',str(repository),'config','user.name','test'], check=True)
+
+            core = root / 'localreel-core'
+            web = root / 'localreel-web'
+            old_core = commit(core, {'Cargo.toml':'[workspace.package]\nversion="0.5.22"\n'}, 'old')
+            new_core = commit(core, {'Cargo.toml':'[workspace.package]\nversion="0.5.23"\n'}, 'new')
+            web_commit = commit(web, {'package.json':json.dumps({'version':'0.5.23'})}, 'web')
+
+            manifest['components']['core']['commit'] = new_core
+            manifest['components']['web']['commit'] = web_commit
+            (root / 'product/components.json').write_text(json.dumps(manifest))
+            versions.check(root, '0.5.23', 'product')
+
+            # The pin now names the previous commit while the working tree is
+            # correct: exactly the shape that passed review.
+            manifest['components']['core']['commit'] = old_core
+            (root / 'product/components.json').write_text(json.dumps(manifest))
+            with self.assertRaises(ValueError) as raised:
+                versions.check(root, '0.5.23', 'product')
+            self.assertIn('declares 0.5.22', str(raised.exception))
+
+            # An unknown commit is a different mistake, and says so.
+            manifest['components']['core']['commit'] = '0' * 40
+            (root / 'product/components.json').write_text(json.dumps(manifest))
+            with self.assertRaises(ValueError) as raised:
+                versions.check(root, '0.5.23', 'product')
+            self.assertIn('not in localreel-core', str(raised.exception))
 
     def test_signature_correct_wrong_key_and_tampering(self):
         with tempfile.TemporaryDirectory(prefix='localreel-sign-test-') as directory:
