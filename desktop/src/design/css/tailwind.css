@@ -36,4 +36,21 @@
   --color-liked: var(--liked);
   --color-success: var(--success);
   --color-warning: var(--warning);
+
+  /*
+   * Steps Tailwind does not ship.
+   *
+   * `text-2xs`, `text-md` and `text-display` existed as custom properties and
+   * nothing more, so the class names compiled to *nothing* and the element fell
+   * back to its inherited size — a failure that is invisible in review and only
+   * shows up in a pixel diff. Registering them here makes the class real.
+   *
+   * The values are written out rather than aliased (`--text-2xs: var(--text-2xs)`
+   * would be circular). They are generated from the same source as tokens.css,
+   * which declares the same variable unlayered and therefore wins for anything
+   * that reads `var(--text-2xs)` directly.
+   */
+  --text-2xs: 0.6875rem;
+  --text-md: 1rem;
+  --text-display: clamp(2rem, 3.4vw, 2.75rem);
 }
