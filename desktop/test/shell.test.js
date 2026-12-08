@@ -97,5 +97,14 @@ test('the preload exposes only the boot contract', () => {
     'quit',
     'retry',
     'setTheme',
+    'titleBarInset',
   ])
+})
+
+test('the preload says how much room the window buttons take', () => {
+  const source = fs.readFileSync(path.join(root, 'src', 'preload.js'), 'utf8')
+  // The page cannot measure the system's own buttons, so this number is the
+  // only thing keeping the app's top-bar controls from sliding underneath them.
+  assert.match(source, /'win32'\s*\?\s*\{ left: 0, right: 138 \}/)
+  assert.match(source, /'darwin'\s*\?\s*\{ left: 78, right: 0 \}/)
 })

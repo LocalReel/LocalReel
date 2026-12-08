@@ -60,4 +60,20 @@ contextBridge.exposeInMainWorld('localreel', {
   setTheme: colors => ipcRenderer.send('localreel:set-theme', colors),
 
   platform: process.platform,
+
+  /**
+   * How much room the system draws its own window buttons into, so the page can
+   * keep its top bar clear of them.
+   *
+   * `titleBarStyle: 'hidden'` leaves the buttons floating over the page. On
+   * Windows they occupy three 46px caption buttons on the right; on macOS the
+   * traffic lights sit on the left. The page cannot measure them, and neither
+   * can the main process through an API, so this is the one place that knows.
+   */
+  titleBarInset:
+    process.platform === 'win32'
+      ? { left: 0, right: 138 }
+      : process.platform === 'darwin'
+        ? { left: 78, right: 0 }
+        : { left: 0, right: 0 },
 })
