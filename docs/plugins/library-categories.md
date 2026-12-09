@@ -70,34 +70,36 @@ colour. Presentation stays in the web UI.
 
 ## Consumer UI
 
-The Library page already has the two pieces this needs:
+A collection is a shelf of **shows**, so the chips live where shows are browsed,
+not in the file list. The library page navigates by the folders the person made
+(see `next-library-and-scan.md`), which replaced the old Videos / Series switch;
+the shows surface is the watch sheet.
 
-1. **A view switch** — Videos / Series. Series is the poster grid with the
-   title and the episode count, which is the shape of the 短剧 page.
-2. **A chip row** — today *All / Watching / Finished* are computed client-side
-   from the series summary. A category plugin appends its collections to that
-   row; the built-ins stay first.
-
-```
-[ 视频 ] [ 短剧 ]        ← view
-[ 全部 ] [ 在追 ] [ 已看完 ] [ 爱情 ] [ 悬疑 ] [ 周末精选 ]   ← categories
-┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐
-│poster│ │poster│ │poster│ │poster│
-│title │ │title │ │title │ │title │
-│genre │ │genre │ │genre │ │genre │
-│N 集  │ │N 集  │ │N 集  │ │N 集  │
-└──────┘ └──────┘ └──────┘ └──────┘
-```
+1. **The watch sheet's Categories tab** — the rail beside the player offers
+   Episodes / Details / Categories. The categories panel renders the built-in
+   chips first and appends every enabled plugin collection after them.
+2. **The poster grid** — `SeriesCard`, the same component Home and a show's page
+   use. A collection is a filter over `/api/v1/series`, not a second rendering
+   path.
 
 Switching a chip changes `?collection=<id>` in the URL, so a category is
-linkable and survives a reload. The grid is the same `SeriesCard` used by Home;
-a plugin collection is a filter, not a second rendering path.
+linkable and survives a reload.
+
+```
+[ 剧集 ] [ 详情 ] [ 分类 ]     ← watch rail
+[ 全部 ] [ 在追 ] [ 已看完 ] [ 爱情 ] [ 悬疑 ] [ 周末精选 ]   ← chips
+┌──────┐ ┌──────┐ ┌──────┐
+│poster│ │poster│ │poster│
+│title │ │title │ │title │
+│genre │ │genre │ │N 集  │
+│N 集  │ │N 集  │ │N 集  │
+└──────┘ └──────┘ └──────┘
+```
 
 ## What is built today
 
-- Library has **Videos / Series**, a series poster grid with title, episode
-  count and watched progress, and the built-in *All / Watching / Finished*
-  chips. A plugin collection appears as an extra chip in the same row.
+- The watch sheet's **Categories** tab has the built-in *All / Watching /
+  Finished* chips plus an extra chip for each enabled plugin collection.
 - A plugin may submit `collections` alongside its `catalog.write` draft; the
   host validates the batch, stores it in `plugin_collections` and
   `plugin_collection_items`, and exposes only enabled shelves through

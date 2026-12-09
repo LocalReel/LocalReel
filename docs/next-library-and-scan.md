@@ -1,46 +1,48 @@
 # What is left: library by folder, and scanning
 
-Written mid-flight so the next session does not have to rediscover it. Both
-items were agreed; neither is started.
+Written mid-flight on 2026-12-09, then worked off in the next session. Both
+items were agreed; the folder list is now shipped, the QR scan is in the 0.1.4
+APK, and what remains is the phone in someone's hand and the release itself.
 
-## 1. The library shows folders, not guessed kinds
+## 1. The library shows folders, not guessed kinds — done
 
 **Agreed:** replace the `videos / series` tabs with `all / <folder>` — folders are
 the structure the person made, `series_key` was our guess at it.
 
-**Already done, do not redo:**
+**What shipped**
 
-- `GET /api/v1/library/folders` returns each folder with `count` and `duration`,
-  largest first, plus the same totals for the library
-  (`crates/localreel-api/src/routes.rs`, `library_folders`).
-- `folder_of(root, path)` decides what a folder is, and is tested
-  (`crates/localreel-media/src/service.rs`).
-- The page header counts clips and hours (`localreel-web/src/features/library/LibraryPage.tsx`).
-- `fetchLibraryFolders()` on the web client.
+- Core `b1b8896`: `/api/v1/media` takes `folder`. `MediaPageQuery` gained the
+  field; `list_media_page` runs the same conditions without `LIMIT`/`OFFSET`,
+  judges every row with `folder_key`, then pages the filtered list in memory and
+  reports the filtered length as the total. `?folder=` (present and empty) is
+  the files sitting directly in a root, which is a different question from
+  leaving the parameter out.
+- Core `b1b8896` also fixed the grouping that had already shipped: sources store
+  a `file:///…` URI while media rows keep the plain path, so the comparison never
+  matched and every file fell into a folder named after its own full path.
+  `folder_key` parses the source URI and normalises both sides through `slashed`;
+  a source that is not local puts its files in the root folder rather than
+  leaving them out of the counts.
+- Web `88c5e74`: the chips are `All` plus the folders from
+  `/api/v1/library/folders`, each with its size; selecting one passes `folder`
+  through `fetchMedia`. The empty root folder travels as `?folder=.` in the page
+  URL because the query helper reads an empty value as "no parameter", and is
+  translated back to `''` before the request. The Series view is gone from the
+  library; shows keep their own pages and the Home rail, and plugin collections
+  still filter `/series` where the watch rail offers them.
 
-**Missing, and why it is not a five-line change:** selecting a folder has to
-filter the list, and `/api/v1/media` cannot express "in this folder". Its
-conditions are SQL, its paging is SQL (`LIMIT`/`OFFSET`), and the folder is a
-Rust-side idea computed relative to a source root with both separators in play.
-`LIKE '%/Name/%'` matches a same-named folder deeper down, so the easy SQL
-version is wrong, not merely slow.
+**Tests**
 
-**Chosen approach (A):** filter in Rust.
+- `localreel-media`: the same leaf name at two depths is two folders, files in
+  the root form the root folder, paging a filtered list returns each clip once,
+  and the folders endpoint and the filter agree.
+- `localreel-api`: `?folder=Show`, `?folder=Season%201%2FShow`, `?folder=` and no
+  parameter against a real scanned tree.
+- `localreel-web`: `npm run test:library-folders` drives the built UI against the
+  mock server — chips, counts, header note, URL and request (including the empty
+  root value), and that `All` drops it.
 
-1. `MediaPageQuery` gains `folder: Option<String>`.
-2. In `list_media_page`, when `folder` is set: build the same condition list,
-   but without `LIMIT`/`OFFSET`; map every row; load `id → uri` for sources;
-   keep rows where `folder_of(root, canonical_path) == folder`; then the total
-   is that length and the page is `skip(offset).take(limit)`.
-3. The other path (no folder) stays exactly as it is.
-4. Test: two folders with the same leaf name at different depths must not mix;
-   a file in the root belongs to the root; paging over a filtered list returns
-   each clip once.
-
-**Then the page:** `all` plus a folder list from `fetchLibraryFolders`, and a
-selected folder passes `folder` through `fetchMedia`.
-
-## 2. The phone can scan the pairing code
+## 2. The phone can scan the pairing code — built, awaiting a phone
 
 **Agreed:** an entry point that opens the camera and pairs without typing an
 address.
@@ -48,19 +50,43 @@ address.
 The payload already exists and is produced by the console:
 `localreel://pair?u=<percent-encoded base>&c=<code>`.
 
-1. `expo-camera` — a native module, so `prebuild` and a **new APK**; it cannot
-   arrive by JS update.
-2. `app.config.ts` deliberately blocks several permissions; `CAMERA` has to be
-   added explicitly and mentioned in the release notes, because it is a new
-   prompt for a local-first app.
-3. On a scan: parse the URL, call `signInWithCode(base, code)`, fall back to the
-   manual fields with the address prefilled if the camera is denied.
+**What shipped (Android `0.1.4`, `versionCode` 5)**
 
-**Cannot be verified here:** no device, no camera. This one ships and is then
-tested by the person holding the phone.
+- `expo-camera` ~57.0.6, the first native module added since the app was
+  created, so this is a new APK rather than a JavaScript update.
+- `app.config.ts`: `CAMERA` is no longer in `blockedPermissions`; the
+  `expo-camera` plugin declares the camera permission with the sheet's reason
+  and turns off the audio permission. `RECORD_AUDIO`, storage and overlay stay
+  blocked.
+- `src/pairing.ts` parses the payload (scheme, action, an `http(s)` address, and
+  an eight-character code that survives dashes, case and whitespace) and is
+  tested in `src/pairing.test.ts` — no camera needed.
+- `src/components/CodeScanner.tsx` is the sheet: permission is asked on first
+  open, a QR that is not ours says so and keeps looking, and a refusal offers
+  the system settings or the manual fields.
+- `ConnectScreen`: **扫描二维码配对** under the code field; a valid scan fills the
+  address and the code and signs in without a second tap.
+
+**Verified here**
+
+- `tsc --noEmit`, 18 unit tests.
+- `assembleRelease -PreactNativeArchitectures=arm64-v8a` succeeds; the APK's
+  manifest reports `versionCode 5`, `versionName 0.1.4` and `CAMERA`, with
+  `RECORD_AUDIO` and the storage permissions absent; the JavaScript bundle
+  inside the APK contains the sheet's strings and the camera module is linked.
+
+**Cannot be verified here:** no device, no camera. The permission prompt, the
+framing and the scan happen on real hardware. This build is the one that tests
+them.
 
 ## Then release
 
-Product `0.5.26` (pins the new core and web commits) and Android `0.1.4`
-(`versionCode` 5). Use `scripts/push.mjs` — the local proxy drops TLS now and
-then, and that script probes both routes instead of assuming one.
+- Core `b1b553b` and web `1194d10` are the 0.5.26 version commits; the product
+  pins them in `components.json` (product 0.5.26).
+- Android `0.1.4` (`versionCode` 5) is committed in its own repository.
+- Pushing, tagging and publishing are the irreversible step and need the
+  person's go-ahead, so nothing has left this machine. Use `scripts/push.mjs` —
+  the local proxy drops TLS now and then, and that script probes both routes
+  instead of assuming one. Order: the four component repositories first, the
+  product last (its pins name commits the remote must already have), then the
+  `v0.5.26` and `v0.1.4` tags.
