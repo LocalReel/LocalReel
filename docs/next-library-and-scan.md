@@ -41,6 +41,11 @@ the structure the person made, `series_key` was our guess at it.
 - `localreel-web`: `npm run test:library-folders` drives the built UI against the
   mock server — chips, counts, header note, URL and request (including the empty
   root value), and that `All` drops it.
+- Against a real server (`localreel.exe`, 0.5.26, temp data dir): three clips in
+  `Show`, `Season 1/Show` and the root; `/api/v1/library/folders` reports those
+  three folders with 1450 s each, `?folder=Show` and `?folder=Season 1/Show` each
+  return one clip with different ids, `?folder=` returns the root clip, no
+  parameter returns all three, and the served bundle is the new build.
 
 ## 2. The phone can scan the pairing code — built, awaiting a phone
 
