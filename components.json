@@ -8,7 +8,7 @@
       "path": "../localreel-core",
       "version": "0.5.26",
       "provides": "localreel-server binary (kernel + media domain + HTTP API)",
-      "commit": "b1b553bfb4a814ac1f6dbde83834d92ee8ae288b"
+      "commit": "de2b36771c86db2ce9fc74d5c5507c176c66dd5d"
     },
     "web": {
       "repository": "https://github.com/LocalReel/localreel-web.git",

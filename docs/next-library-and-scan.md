@@ -86,8 +86,15 @@ them.
 
 ## Then release
 
-- Core `b1b553b` and web `1194d10` are the 0.5.26 version commits; the product
-  pins them in `components.json` (product 0.5.26).
+- Core `de2b367` and web `1194d10` are the 0.5.26 commits; the product pins them
+  in `components.json` (product 0.5.26). `de2b367` is a fix on top of the version
+  bump: the folder commit had re-staged `routes.rs` whole and carried two
+  in-progress self-update lines, so the pinned tree did not compile from a clean
+  checkout at all. The lines are out of the commit and stay in the working copy.
+- Both pinned trees were built and tested from clean worktrees, the way the
+  release workflow checks them out: core `cargo test --workspace --locked` (29
+  targets) and clippy with `-D warnings`; web `tsc`, ESLint, 68 unit tests, the
+  production build, the design check and the folder browser gate.
 - Android `0.1.4` (`versionCode` 5) is committed in its own repository.
 - Pushing, tagging and publishing are the irreversible step and need the
   person's go-ahead, so nothing has left this machine. Use `scripts/push.mjs` —
