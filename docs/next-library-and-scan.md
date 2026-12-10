@@ -103,9 +103,38 @@ them.
   `localreel 0.5.26`, and serves the same folder result against a fresh temp
   library (root / `Show` / `Season 1/Show`, one clip each with distinct ids).
 - Android `0.1.4` (`versionCode` 5) is committed in its own repository.
-- Pushing, tagging and publishing are the irreversible step and need the
-  person's go-ahead, so nothing has left this machine. Use `scripts/push.mjs` —
-  the local proxy drops TLS now and then, and that script probes both routes
-  instead of assuming one. Order: the four component repositories first, the
-  product last (its pins name commits the remote must already have), then the
-  `v0.5.26` and `v0.1.4` tags.
+
+## Released (2026-12-10)
+
+Pushed and tagged with the person's go-ahead: core → web → android → product, then
+`v0.5.26` (product, `20277a9`) and `v0.1.4` (android, `472b53b`). Remotes were
+read back and match the local heads at push time.
+
+- **LocalReel 0.5.26** — GitHub release published 09:52Z with 12 assets: server
+  `x64.zip` / `x64.msi` / `x86_64.tar.gz` / `.deb` / `.AppImage` / `.dmg` /
+  `spk`, desktop-shell `.dmg` and `.AppImage`, `update.json` and its signature,
+  `SHA256SUMS.txt`.
+- **LocalReel for Android 0.1.4** — published 09:53Z with
+  `localreel-0.1.4-arm64.apk` (44,388,728 bytes, CI sha256 `096b6eba…`) and
+  `SHA256SUMS.txt`.
+
+Two follow-up commits landed on core's main *after* the tag, because main CI was
+red for reasons unrelated to the release build:
+
+- `e241a69` — `cargo fmt --all`, which had been failing since 12/8 once code
+  started arriving through the scratch scripts (15 hunks in six files).
+- `4981b9a` — the two new folder tests stored the temporary directory's spelling
+  of a file instead of the canonical path; Windows' 8.3 temp names and macOS's
+  `/var` → `/private/var` symlink made that prefix miss, so the filter matched
+  nothing on those runners only. The helper now stores `canonicalize()`, and a
+  junction-backed TMP/TEMP run reproduces the condition locally.
+
+Core CI on `4981b9a` is green on Windows, Ubuntu, macOS and the 1.88 MSRV; web CI
+is green on `1194d10`; android `main` and the product `safety` runs are green.
+The published artifacts were built from the pinned commits (`de2b367` /
+`1194d10`), which predate the formatting and test-only commits — no functional
+code changed between them.
+
+Not verified anywhere yet: the scan on a real phone. The product smoke job on the
+previous commit (`0f9b433`) fails in its "Compose the product" step; that run is
+older than this release and the release job itself succeeded.
