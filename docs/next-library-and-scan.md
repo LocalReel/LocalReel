@@ -95,6 +95,13 @@ them.
   release workflow checks them out: core `cargo test --workspace --locked` (29
   targets) and clippy with `-D warnings`; web `tsc`, ESLint, 68 unit tests, the
   production build, the design check and the folder browser gate.
+- A release candidate was then built from the same two checkouts in the release
+  layout (sibling `localreel-core` / `localreel-web`, web `dist` embedded):
+  `cargo build --release -p localreel-server --locked` succeeds, the binary is
+  `localreel.exe` 17,488,896 bytes, SHA256
+  `E5DAEC69EE51CB7B1169228630F2411FC7459871CFE6E3CD77A4920763A932E7`, answers
+  `localreel 0.5.26`, and serves the same folder result against a fresh temp
+  library (root / `Show` / `Season 1/Show`, one clip each with distinct ids).
 - Android `0.1.4` (`versionCode` 5) is committed in its own repository.
 - Pushing, tagging and publishing are the irreversible step and need the
   person's go-ahead, so nothing has left this machine. Use `scripts/push.mjs` —
