@@ -138,3 +138,31 @@ code changed between them.
 Not verified anywhere yet: the scan on a real phone. The product smoke job on the
 previous commit (`0f9b433`) fails in its "Compose the product" step; that run is
 older than this release and the release job itself succeeded.
+
+## Released (2026-12-12)
+
+Pushed and tagged with the person's go-ahead: core → web → android → product, then
+`v0.5.27` (product, `54d3133`) and `v0.1.5` (android, `216011f`). The pins are
+core `271f674` and web `7639fa5`; both declare 0.5.27 and
+`check-release-versions.py` read the versions out of those commits.
+
+- **LocalReel 0.5.27** — GitHub release published 04:40Z with the same twelve
+  asset names as 0.5.26 (server `x64.zip` / `x64.msi` / `x86_64.tar.gz` / `.deb` /
+  `.AppImage` / `.dmg` / `spk`, the desktop dmg and AppImage, `update.json` and
+  its signature, `SHA256SUMS.txt`).
+- **LocalReel for Android 0.1.5** — published 04:40Z with
+  `localreel-0.1.5-arm64.apk` (44,401,692 bytes) and `SHA256SUMS.txt`.
+
+Core CI is green on Windows, macOS, Ubuntu and the 1.88 job on `271f674`; web CI
+is green on `7639fa5`. The first Ubuntu run failed a plugin runtime test with
+`Text file busy` (an exec while another test still had the binary open) and
+passed on retry; that race deserves a follow-up, but no code changed for it.
+
+Both release workflows completed: the product built the server binaries, the
+desktop shell, the Linux packages, the Synology package and the multi-arch
+container from the pinned commits; the Android workflow built the arm64 APK.
+
+Not verified anywhere yet: the Android build on a phone. The 0.1.5 fixes (speed
+badge, swipe, settings pages, wide-window actions) have only been built, not run
+on hardware.
+
