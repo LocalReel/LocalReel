@@ -166,3 +166,21 @@ Not verified anywhere yet: the Android build on a phone. The 0.1.5 fixes (speed
 badge, swipe, settings pages, wide-window actions) have only been built, not run
 on hardware.
 
+## Released (2026-12-12, later)
+
+`v0.5.28` (product, `a82bfe1`) and its tag carry the eight player and console
+commits made after 0.5.27: fullscreen as a toggle, the player as an inset card
+with an edge and a lift, the details moved away from the picture, dark menus in
+the player, the desktop account menu freed from the window's drag region, and the
+top bar reduced to search (preferences and language live in the account menu).
+Core is pinned at `55d0b6a` (a version-only bump) and web at `5ddab03`; both
+declare 0.5.28 and the gate read the versions out of those commits.
+
+- **LocalReel 0.5.28** — published 07:05Z with the usual twelve assets (server
+  zip/msi/tar/deb/AppImage/dmg/spk, desktop dmg and AppImage, `update.json` and
+  its signature, `SHA256SUMS.txt`).
+- Core and web CI were green on their `0.5.28` commits before the tag; the
+  release workflow and the desktop safety job completed.
+- Android stays at `0.1.5`; nothing on the phone side changed in this release.
+
+
