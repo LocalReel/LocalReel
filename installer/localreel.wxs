@@ -27,6 +27,21 @@
 
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Windows Installer keeps its rollback script in <volume>\Config.Msi and
+         chooses the volume from ROOTDRIVE, which defaults to the drive with the
+         most free space. On a machine whose large media drive is not C:, that
+         lands on a Config.Msi an earlier elevated install left unreadable, and
+         the install stops with "Could not set file security for file
+         'G:\\Config.Msi\\....rbf'. Error: 5" (error 1926) even though this
+         package is per-user and installs under LocalAppData. The property's
+         value has to come from another property, which a Property row cannot
+         do (WiX WIX1077); a Type 51 custom action can, and it runs before the
+         engine costs the install. -->
+    <CustomAction Id="SetRootDrive" Property="ROOTDRIVE" Value="[SystemDrive]\" Execute="immediate" />
+    <InstallUISequence>
+      <Custom Action="SetRootDrive" Before="CostInitialize" />
+    </InstallUISequence>
+
     <Icon Id="LocalReelIcon" SourceFile="$(var.IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="LocalReelIcon" />
 
@@ -104,6 +119,7 @@
         Return="ignore" />
 
     <InstallExecuteSequence>
+      <Custom Action="SetRootDrive" Before="CostInitialize" />
       <!-- Only on a real uninstall of this product: an upgrade uninstalls the
            old version with UPGRADINGPRODUCTCODE set, and that must never take
            the library with it. Failures are ignored (Return="ignore"), so a

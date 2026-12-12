@@ -242,11 +242,33 @@ if (-not $SkipValidation) {
     $view.Close()
     if (-not $hasAction) { throw 'MSI is missing the RemoveDataFolder action' }
 
+    # Windows Installer keeps its rollback script in <volume>\Config.Msi and
+    # picks the volume from ROOTDRIVE, which defaults to the drive with the most
+    # free space. This action pins it to the system drive; without it a machine
+    # with a large media drive fails every install on a Config.Msi it cannot
+    # write (error 1926, "Could not set file security ... Error: 5").
+    $root = $database.OpenView("SELECT ``Type``,``Target`` FROM ``CustomAction`` WHERE ``Action``='SetRootDrive'")
+    $root.Execute()
+    $rootRow = $root.Fetch()
+    $root.Close()
+    if (-not $rootRow) { throw 'MSI is missing the SetRootDrive action' }
+    if ($rootRow.IntegerData(1) -ne 51) { throw "SetRootDrive is type $($rootRow.IntegerData(1)); expected a property set (51)" }
+    if ($rootRow.StringData(2) -notmatch 'SystemDrive') { throw "SetRootDrive targets [$($rootRow.StringData(2))]; expected [SystemDrive]" }
+
+    $sequence = $database.OpenView("SELECT ``Sequence`` FROM ``InstallExecuteSequence`` WHERE ``Action``='SetRootDrive'")
+    $sequence.Execute()
+    $sequenceRow = $sequence.Fetch()
+    $sequence.Close()
+    if (-not $sequenceRow) { throw 'SetRootDrive is not in the install sequence' }
+    if ($sequenceRow.IntegerData(1) -ge 800) {
+        throw "SetRootDrive runs at $($sequenceRow.IntegerData(1)); it must run before CostInitialize (800)"
+    }
+
     $upgrade = $database.OpenView("SELECT ``UpgradeCode`` FROM ``Upgrade`` WHERE ``UpgradeCode``='{8F1C5B52-6C3E-4A0D-9A64-0C7B6D2E9F31}'")
     $upgrade.Execute()
     $hasLegacy = [bool]$upgrade.Fetch()
     $upgrade.Close()
     if (-not $hasLegacy) { throw 'MSI does not remove the pre-0.5.9 desktop product on upgrade' }
 
-    Write-Host "structure check: features Core+DesktopShell, $dialogs dialogs, uninstall question, legacy desktop upgrade"
+    Write-Host "structure check: features Core+DesktopShell, $dialogs dialogs, uninstall question, legacy desktop upgrade, ROOTDRIVE pinned"
 }
