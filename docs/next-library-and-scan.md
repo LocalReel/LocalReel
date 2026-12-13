@@ -183,4 +183,23 @@ declare 0.5.28 and the gate read the versions out of those commits.
   release workflow and the desktop safety job completed.
 - Android stays at `0.1.5`; nothing on the phone side changed in this release.
 
+## Released (2026-12-13)
+
+`v0.5.29` (product `39ad0de`) carries two fixes from the hands-on pass:
+
+- **Installer:** Windows Installer picked the drive with the most free space for
+  its rollback script (`ROOTDRIVE`), which on this machine is the 5.4 TB G: whose
+  `Config.Msi` an earlier elevated install left unreadable — every install ended
+  on "Error 1926 … Could not set file security … Error: 5" even though it
+  completed. A Type 51 action now sets `ROOTDRIVE=[SystemDrive]\` before
+  `CostInitialize`, and the MSI structure check refuses a package without it. The
+  release build log shows `structure check: … ROOTDRIVE pinned`.
+- **Reels:** the back control and the mute are anchored to the window's corners
+  instead of the card's column; the reels gate checks both at 1440×900.
+
+Core `e3ba627` and web `785bd80` both declare 0.5.29; core is a version-only
+bump. The release published at 08:04Z with the twelve usual assets; the Android
+build is untouched.
+
+
 
