@@ -77,3 +77,54 @@ contextBridge.exposeInMainWorld('localreel', {
         ? { left: 78, right: 0 }
         : { left: 0, right: 0 },
 })
+
+/**
+ * Narrow desktop capabilities for the trusted local app page.
+ *
+ * Only the window that is showing this installation's own loopback server gets
+ * the bridge. A remote page loaded into the same window receives nothing, and
+ * the main process re-checks the sender before opening any native dialog.
+ */
+const originArg = process.argv.find(arg => arg.startsWith('--localreel-app-origin='))
+const trustedOrigin = originArg ? originArg.slice('--localreel-app-origin='.length) : null
+
+function isTrustedAppPage() {
+  if (!trustedOrigin) return false
+  try {
+    return window.location.origin === trustedOrigin
+  } catch {
+    return false
+  }
+}
+
+if (isTrustedAppPage()) {
+  const updateListeners = new Set()
+  ipcRenderer.on('localreel:update-state', (_event, payload) => {
+    for (const listener of updateListeners) listener(payload)
+  })
+
+  contextBridge.exposeInMainWorld('localreelDesktop', {
+    /** Ask the OS for one folder; resolves to an absolute path or null. */
+    pickFolder: () => ipcRenderer.invoke('localreel:pick-folder'),
+    /** Ask the OS for local video files; resolves to absolute paths. */
+    pickFiles: () => ipcRenderer.invoke('localreel:pick-files'),
+    appPaths: () => ipcRenderer.invoke('localreel:app-paths'),
+    toggleFullscreen: () => ipcRenderer.invoke('localreel:toggle-fullscreen'),
+    openWindow: target => ipcRenderer.invoke('localreel:open-window', target),
+    platform: process.platform,
+    update: {
+      status: () => ipcRenderer.invoke('localreel:update-status'),
+      check: () => ipcRenderer.invoke('localreel:update-check'),
+      download: () => ipcRenderer.invoke('localreel:update-download'),
+      cancelDownload: () => ipcRenderer.invoke('localreel:update-cancel'),
+      chooseOffline: () => ipcRenderer.invoke('localreel:update-choose-offline'),
+      installNow: () => ipcRenderer.invoke('localreel:update-install'),
+      setCheckFrequency: frequency =>
+        ipcRenderer.invoke('localreel:update-set-frequency', frequency),
+      onState: callback => {
+        updateListeners.add(callback)
+        return () => updateListeners.delete(callback)
+      },
+    },
+  })
+}

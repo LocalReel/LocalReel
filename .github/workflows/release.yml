@@ -9,7 +9,8 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    # Desktop previews are published separately and never advance stable feeds.
+    tags: ['v*', '!v*-preview.*']
   workflow_dispatch:
     inputs:
       version:
@@ -164,33 +165,45 @@ jobs:
           workspaces: |
             localreel-core
 
-      # WiX 5 builds the MSI; the UI extension is required by localreel.wxs.
-      - name: Install WiX
+      # The only Windows desktop installer is the per-user Inno Setup built by
+      # build-desktop-setup.ps1. Pin the compiler and verify its digest.
+      - name: Install Inno Setup 6.7.4
         shell: pwsh
         run: |
-          dotnet tool install --global wix --version 5.0.2
-          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add --global WixToolset.UI.wixext/5.0.2
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+            throw "Inno Setup digest mismatch: $hash"
+          }
+          Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\InnoSetup6' -Wait
+
+      - name: Install FFmpeg for the offline payload
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
 
       - name: Install web dependencies
         working-directory: localreel-web
         run: npm ci
 
-      # The shell is packaged here, not in the product scripts: a machine
-      # without node can still build the server half, and compose.ps1 simply
-      # stages the directory when it exists.
-      - name: Package the desktop shell
+      - name: Install desktop dependencies
         working-directory: product/desktop
-        run: |
-          npm ci
-          npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
-          npm run pack
+        run: npm ci
 
-      - name: Compose zip + MSI
+      - name: Build offline desktop Setup
         shell: pwsh
-        run: ./product/scripts/compose.ps1 -ComponentsDir "$PWD" -BuildMsi
+        run: |
+          $version = "${{ needs.version.outputs.version }}"
+          ./product/scripts/build-desktop-setup.ps1 -Version $version -OutputDir "$PWD\product\dist" -Iscc 'C:\InnoSetup6\ISCC.exe'
 
-      - name: Smoke test the launcher
+      # The independent Windows server deployment stays a portable zip. The
+      # desktop Setup above is not an MSI and never uses the old WiX chain.
+      - name: Compose independent server zip
+        shell: pwsh
+        run: ./product/scripts/compose.ps1 -ComponentsDir "$PWD" -SkipWeb -SkipBuild -OutputDir "$PWD\product\dist"
+
+      - name: Check the independent server and desktop payloads
         shell: pwsh
         run: |
           $stage = Get-ChildItem product/dist -Directory -Filter 'localreel-*' | Select-Object -First 1
@@ -199,7 +212,12 @@ jobs:
           if (-not (Test-Path $launcher)) { throw 'launcher missing from the package' }
           $exe = Join-Path $stage.FullName 'localreel.exe'
           if (-not (Test-Path $exe)) { throw 'server missing from the package' }
-          $shell = Join-Path $stage.FullName 'desktop\LocalReel.exe'
+          if (Test-Path (Join-Path $stage.FullName 'desktop')) { throw 'desktop leaked into the server package' }
+          $desktopStage = Join-Path $PWD 'product\build\desktop-v1\stage'
+          foreach ($file in @('LocalReel.exe', 'maintenance\localreel-maintenance.exe', 'maintenance\payload\release.json')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $desktopStage $file))) { throw "missing desktop file: $file" }
+          }
+          $shell = Join-Path $desktopStage 'maintenance\payload\desktop\LocalReel.exe'
           if (-not (Test-Path $shell)) { throw 'the Electron shell is missing from the package' }
           $version = & $exe --version
           Write-Host "$version / launcher $( (Get-Item $launcher).Length ) bytes / shell $( (Get-Item $shell).Length ) bytes"
@@ -209,7 +227,8 @@ jobs:
           name: windows
           path: |
             product/dist/localreel-*-x64.zip
-            product/dist/localreel-*-x64.msi
+            product/dist/LocalReel-Setup-*-windows-x64.exe
+            product/dist/release-manifest.json
           if-no-files-found: error
 
   linux:
@@ -652,7 +671,7 @@ jobs:
       - name: Checksums
         run: |
           set -euo pipefail
-          find artifacts -type f \( -name '*.zip' -o -name '*.msi' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.spk' \) \
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.spk' -o -name 'LocalReel-Setup-*.exe' \) \
             -exec cp {} . \;
           # Only the files themselves: the download directory is a directory and
           # sha256sum refuses it.
@@ -701,10 +720,10 @@ jobs:
               --argjson s "$size" --arg h "$sha" \
               '{platform:$p,kind:$k,url:$u,size:$s,sha256:$h}')")
           }
-          add windows-x64 msi     "localreel-${version}-x64.msi"
-          # The desktop window is a feature of the MSI, so one entry covers both
-          # shapes. The 0.5.x `-setup.exe` assets are no longer built; an
-          # installation old enough to have one is migrated by applying this MSI.
+          # Old Windows desktop clients only read MSI/setup kinds from this
+          # legacy format. The zip has no MSI kind, so those clients get no
+          # automatic install and need the manual migration path; new clients
+          # use the signed desktop-update-v2.json generated below.
           add windows-x64 zip     "localreel-${version}-x64.zip"
           add linux-x64   tarball "localreel-${version}-x86_64.tar.gz"
           add linux-x64   deb     "localreel_${version}_amd64.deb"
@@ -730,6 +749,41 @@ jobs:
           xxd -p -c 256 "$key_dir/signature.bin" > update.json.sig
           echo "update.json: $(wc -c < update.json) bytes, ${#entries[@]} assets"
           cat update.json
+      # The new desktop updater reads a separate, signed desktop-update-v2
+      # manifest. The signature covers the exact manifest bytes; the Setup
+      # asset size and SHA-256 are recorded from the final artifact.
+      - name: Signed desktop update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.version.outputs.version }}"
+          setup="LocalReel-Setup-${version}-windows-x64.exe"
+          if [ ! -f "$setup" ]; then
+            echo "::error::the desktop Setup artifact $setup is missing"
+            exit 1
+          fi
+          if [ -z "${UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::error::UPDATE_SIGNING_KEY is not set; without it there is no signed desktop-update-v2.json"
+            exit 1
+          fi
+          umask 077
+          key_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$key_dir"' EXIT
+          printf '%s' "$UPDATE_SIGNING_KEY" > "$key_dir/signing.pem"
+          python product/scripts/make-desktop-update-v2.py \
+            --setup "$setup" --version "$version" --min-from "0.5.0" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}" \
+            --key-id "release" --signing-key "$key_dir/signing.pem" \
+            --out desktop-update-v2.json --public-key-out desktop-update-public.hex \
+            --notes "See https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${version}"
+          test "$(cat desktop-update-public.hex)" = "$(cat signing-core/crates/localreel-update/pubkey.txt)"
+          xxd -r -p desktop-update-v2.json.sig "$key_dir/signature.bin"
+          python product/scripts/verify-update-signature.py \
+            --public-key signing-core/crates/localreel-update/pubkey.txt \
+            --manifest desktop-update-v2.json --signature "$key_dir/signature.bin"
+          rm -f desktop-update-public.hex
+          echo "desktop-update-v2.json: $(wc -c < desktop-update-v2.json) bytes"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.version }}
@@ -737,8 +791,10 @@ jobs:
           files: |
             update.json
             update.json.sig
+            desktop-update-v2.json
+            desktop-update-v2.json.sig
             *.zip
-            *.msi
+            LocalReel-Setup-*-windows-x64.exe
             *.tar.gz
             *.deb
             *.AppImage

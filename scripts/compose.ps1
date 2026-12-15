@@ -9,10 +9,6 @@ param(
     [string]$Profile = 'release',
     [switch]$SkipBuild,
     [switch]$SkipWeb,
-    # Kept so an older invocation keeps working; the per-user setup.exe it used
-    # to skip no longer exists.
-    [switch]$SkipSetup,
-    [switch]$BuildMsi,
     [string]$FfmpegDir,
     # Package even when component versions disagree with components.json.
     [switch]$Force
@@ -23,11 +19,10 @@ param(
 # This repository is the only place that produces distributable artifacts:
 #   components.json pins which component versions belong to the product,
 #   scripts/compose.ps1 builds the web UI, builds the server binary with the UI
-#   embedded, stages the documentation/scripts, and writes the zip (optionally
-#   the MSI via scripts/build-msi.ps1).
+#   embedded, stages the independent server layout and writes the zip. The
+#   Windows desktop Setup is built separately by scripts/build-desktop-setup.ps1.
 #
-#   .\scripts\compose.ps1                      # zip only, for the current tree
-#   .\scripts\compose.ps1 -BuildMsi            # zip + MSI
+#   .\scripts\compose.ps1                      # server zip, for the current tree
 #   .\scripts\compose.ps1 -ComponentsDir ..\..\checkouts -SkipWeb
 
 $ErrorActionPreference = 'Stop'
@@ -155,23 +150,12 @@ if ($exeName -eq 'localreel.exe') {
     Copy-Item -LiteralPath $launcher -Destination (Join-Path $stage 'localreel-desktop.exe')
 }
 
-# Desktop shell: the Electron app is packaged on its own (`npm run pack` in
-# desktop\), because that needs node and a 300 MB download. When a packaged
-# shell is there it rides along, and build-msi.ps1 points the shortcuts at it.
-$desktopPayload = Join-Path $root 'desktop\out\win-unpacked'
-if (Test-Path -LiteralPath (Join-Path $desktopPayload 'LocalReel.exe')) {
-    Copy-Item -LiteralPath $desktopPayload -Destination (Join-Path $stage 'desktop') -Recurse
-    Write-Host 'staged the desktop shell'
-} else {
-    Write-Warning 'desktop shell not packaged; run "npm run pack" in desktop\ to include it'
-}
+# This zip is the independent server deployment. The Electron desktop is not
+# staged here; its only installer is the per-user Setup built by
+# scripts/build-desktop-setup.ps1.
 Copy-Item -LiteralPath (Join-Path $core 'localreel.toml.example') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $stage
-foreach ($script in @('fix-config-msi.ps1')) {
-    Copy-Item -LiteralPath (Join-Path $root "scripts\$script") -Destination $stage
-}
-
 # Documentation shipped next to the binary. Release notes and the readiness
 # report stay on GitHub (their hashes change per build, so shipping them would
 # immediately drift); the packaged README links to them by URL.
@@ -235,11 +219,9 @@ $quickStart = @"
 LocalReel $version ($arch)
 
 Quick start (Windows):
-  1. Recommended: run the MSI (localreel-$version-x64.msi). It installs for the
-     current user, offers a "Desktop window" feature, and can be removed from
-     Apps & Features -> Modify or Uninstall. Uninstalling keeps your library
-     unless you tick the box that asks to delete it.
-  2. Or run in place from this folder: copy localreel.toml.example to
+  1. This zip is the independent server deployment. The Windows desktop app is
+     installed from the separate LocalReel-Setup-<version>-windows-x64.exe.
+  2. Run in place from this folder: copy localreel.toml.example to
      localreel.toml, edit [data], then .\localreel.exe doctor && .\localreel.exe serve.
   3. Optional: start at logon with `.\localreel.exe autostart enable`
      (or turn it on in Settings inside the app).
@@ -285,28 +267,6 @@ $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant
 Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $($zipInfo.Name)" -Encoding ASCII
 Write-Host "package: $($zipInfo.FullName) ($([math]::Round($zipInfo.Length / 1MB, 1)) MiB)"
 Write-Host "sha256:  $hash"
-
-# --- Windows installer -------------------------------------------------------
-# One MSI is the only installer. It is per-user scoped, so it needs no
-# administrator, and it carries the desktop window as a feature: the same
-# download installs either shape and Apps & Features -> Modify switches between
-# them. The self-made setup.exe that 0.5.x shipped is gone; `-SkipSetup` is kept
-# as a no-op so an older CI invocation does not fail.
-if (-not $BuildMsi) {
-    Write-Host 'no MSI requested (-BuildMsi); the zip is still usable on its own'
-}
-
-# --- optional MSI ------------------------------------------------------------
-if ($BuildMsi) {
-    # One package, two features: the wizard's feature tree chooses whether the
-    # Electron window is installed, and Apps & Features -> Modify can change it
-    # later. This replaces the two edition-specific MSIs; the desktop one is no
-    # longer produced (its name is still tolerated by the release upload).
-    Write-Host 'building MSI (single package, Core + DesktopShell features)...'
-    # Keep the MSI in the same directory as the zip; build-msi.ps1 otherwise
-    # defaults to <product>\dist and a custom -OutputDir would split the two.
-    & (Join-Path $PSScriptRoot 'build-msi.ps1') -Stage $stage -Version $version -Output (Join-Path $outDir "$stageName.msi")
-}
 
 # --- checksums ---------------------------------------------------------------
 & (Join-Path $PSScriptRoot 'checksums.ps1') -Dist $outDir

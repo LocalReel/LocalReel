@@ -6,7 +6,7 @@ LocalReel is a single binary with the web UI embedded. It binds
 Get the artifacts from the
 [releases page](https://github.com/LocalReel/LocalReel/releases). The artifacts
 are **unsigned**, so Windows SmartScreen may ask for confirmation
-("More info" 鈫?"Run anyway").
+("More info" → "Run anyway").
 
 ## Requirements
 
@@ -45,64 +45,36 @@ Adding `ffmpeg.exe` next to `ffprobe.exe` later needs no reconfiguration.
 
 Upstream ships one archive, so `-Profile probe` does not shrink the download — it shrinks what is installed and removes the encoder dependency.
 
-## Option A - the MSI (recommended)
+## Option A - the Windows desktop preview
 
-One download installs either shape, and needs no administrator: the package is
-scoped to the current user, so nothing is written outside your profile.
+The desktop application is a single offline, per-user Inno Setup installer. It
+needs no administrator, no browser download and no network access to install.
 
-1. Download `localreel-<version>-x64.msi`.
-2. Double-click it. The wizard shows the license, the install directory
-   (default `%LOCALAPPDATA%\Programs\LocalReel`) and a **feature tree**.
-3. Leave **Desktop window** ticked for the Electron window, or untick it to
-   install the server and tray icon only and use the browser.
-4. The wizard adds a Start Menu shortcut, a desktop shortcut and an entry in
-   **Apps & Features**.
+1. Download `LocalReel-Setup-<version>-windows-x64.exe`.
+2. Double-click it. The wizard shows the license and the install directory
+   (default `%LOCALAPPDATA%\Programs\LocalReel`); choose a folder you own.
+3. The wizard installs the stable launcher, maintenance component, verified
+   release payload (Electron desktop, Core, embedded UI and FFmpeg), then adds
+   a Start Menu shortcut and an optional desktop shortcut. The desktop shortcut
+   is not selected by default.
+4. Finish the wizard and open LocalReel. The local library opens directly; the
+   management console is a secondary entry inside the app.
 
-Changing your mind later does not need a reinstall — Apps & Features → **Modify**
-adds or removes the window, and the library is untouched:
-
-```powershell
-msiexec /i localreel-<version>-x64.msi ADDLOCAL=DesktopShell   # add the window
-msiexec /i localreel-<version>-x64.msi REMOVE=DesktopShell     # browser only
-```
-
-Unattended installs:
+Unattended install:
 
 ```powershell
-msiexec /i localreel-0.6.0-x64.msi /qn
-msiexec /i localreel-0.6.0-x64.msi /qn INSTALLFOLDER="D:\Apps\LocalReel"
-msiexec /i localreel-0.6.0-x64.msi /qn ADDLOCAL=Core           # browser only
+.\LocalReel-Setup-<version>-windows-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="D:\Apps\LocalReel"
 ```
 
-Uninstalling removes the program, the shortcuts and the registration and **keeps
-the library**; the wizard asks once whether to delete it too (unticked by
-default).
+Uninstalling from **Apps & Features** or Start Menu removes the program, its
+shortcuts and its registration and **always keeps your personal data**.
+Test the preview in a clean account or virtual machine. Migration from earlier installations is still being verified.
 
-### "Could not set file security for file 'X:\Config.Msi\....rbf'"
+Old `localreel-<version>-x64.msi` / `-setup.exe` packages are historical
+migration inputs only (see the handoff notes for M01/M04/M06). New downloads
+must not use them.
 
-Windows Installer keeps its rollback files in a `Config.Msi` folder at the root
-of every volume it writes to. If that folder already exists and its permissions
-belong to another account — usually left behind by an earlier elevated install —
-the wizard stops with `Error: 5`.
-
-Pick one:
-
-- install to the default `%LOCALAPPDATA%\Programs\LocalReel`, or to a folder on a drive you
-  already install software to;
-- use the portable zip on that drive instead: it never touches `Config.Msi`;
-- or remove the stale folder once from an **administrator** prompt and retry —
-  replace `D:` with the drive the error names:
-
-  ```powershell
-  takeown /f D:\Config.Msi /a /r /d y
-  icacls D:\Config.Msi /reset /t /c /l
-  rmdir /s /q D:\Config.Msi
-  ```
-
-The message names the volume that needs this and is not specific to LocalReel.
-The same repair is wrapped in scripts/fix-config-msi.ps1 (elevated, -Drive D:); it probes the folder first and refuses to run while an install is in progress.
-
-## Option B - portable zip
+## Option B - independent Windows server zip
 
 ```powershell
 # extract the zip, then from inside it:
@@ -110,9 +82,9 @@ The same repair is wrapped in scripts/fix-config-msi.ps1 (elevated, -Drive D:); 
 .\localreel.exe serve
 ```
 
-The zip is for running in place or moving to a machine without an installer. It
-registers nothing, adds no shortcut, and updating it means replacing the folder.
-Use the MSI if you want Apps & Features to track the install.
+The zip is the independent server deployment for a NAS or spare machine. It has
+its own data root and lifecycle, registers nothing, adds no shortcut, and is not
+the desktop portable edition.
 
 ## First run
 
@@ -123,14 +95,14 @@ Use the MSI if you want Apps & Features to track the install.
 2. There is no sign-in to get past: the app opens into your library. Accounts
    are optional — turn them on under Admin → Settings → Sign-in if more than one
    person uses the machine, or before enabling LAN access.
-3. Open **Admin 鈫?Add a folder**, paste a path (`D:\Media`, `/volume1/media`, a
+3. Open **Admin → Add a folder**, paste a path (`D:\Media`, `/volume1/media`, a
    mounted share) and press **Add and scan**. Scanning is a background job:
    metadata and thumbnails arrive progressively and the progress is visible in
    Admin.
 4. Playback is direct for MP4 (H.264/AAC). H.264 files in MKV/MOV/TS/FLV/AVI
    are remuxed into MP4 in seconds; other codecs are re-encoded (slow).
 
-**Stopping it.** Right-click the tray icon 鈫?**Quit**, or open **Admin 鈫?Server 鈫?Shut down server** (the path that works without a tray, e.g. on
+**Stopping it.** Right-click the tray icon → **Quit**, or open **Admin → Server → Shut down server** (the path that works without a tray, e.g. on
 Linux and macOS). When you start the server from a terminal, `--tray` hides
 nothing: the console stays, because the console belongs to your terminal, and
 `Ctrl+C` still stops it.
@@ -196,16 +168,19 @@ Override with `LOCALREEL_DATA_DIR`, `LOCALREEL_LOG_DIR`, `LOCALREEL_CONFIG`,
 
 ## Upgrade and uninstall
 
-- **MSI**: installing a newer version upgrades in place (the library is
-  untouched). `msiexec /x localreel-<version>-x64.msi` uninstalls the program;
-  the wizard asks once whether to delete the library, and the answer is "keep"
-  unless you tick the box. Scripted: add `REMOVE_DATA=1` to delete it too.
-- **in-app update**: Admin → Overview → **Download** then **Install now**. The
-  server downloads the signed MSI, stops, and lets Windows Installer replace the
-  program. An installation made with a 0.5.x `setup.exe` is migrated the same
-  way, because the MSI is per-user too.
-- **zip**: replace the folder; nothing else is registered.
-
+- **Desktop Setup**: installing a newer per-user Setup replaces the desktop,
+  Core and bundled playback dependencies while keeping your library, accounts
+  and progress. Uninstalling through Apps & Features removes the program,
+  shortcuts and registration and always keeps your personal data. Clearing data
+  is a separate, explicitly confirmed action inside the app.
+- **in-app update**: in **Settings → Desktop updates**, check manually, choose
+  **Download update**, then **Install and restart**. The app verifies the signed
+  `desktop-update-v2.json` manifest and the Setup size/SHA-256 before running
+  anything. **Choose offline package folder…** performs the same verification
+  for a local package. Nothing is downloaded in the background.
+- **independent server zip**: replace the folder; nothing else is registered.
+- **old MSI / 0.5.x setup.exe**: historical migration inputs only; the new
+  desktop release path does not build or auto-apply them.
 ## Start at login (optional)
 
 Off by default. Turn it on in **Admin \u2192 Settings \u2192 Start with Windows**, which
@@ -237,4 +212,3 @@ Get-FileHash .\localreel-0.5.0-x64.zip -Algorithm SHA256
 - Linux: [linux.md](linux.md)
 - Docker: [docker.md](docker.md) (the image recipe lives in the core component)
 - Operations and troubleshooting: [operations.md](operations.md)
-

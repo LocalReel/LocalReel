@@ -20,13 +20,13 @@ function isSameOrigin(target, base) {
 /**
  * Where the window opens.
  *
- * The desktop edition is the administrator's client, so it opens the console.
- * The console's rail still reaches the consumer pages (library and reels), which
- * is why this is a route and not a separate build.
+ * The desktop application is a local-first player, not the administrator
+ * console. The first open shows the local onboarding on the consumer home;
+ * management remains a secondary destination inside settings.
  */
 function startUrl(baseUrl) {
   const trimmed = String(baseUrl).replace(/\/+$/, '')
-  return `${trimmed}/admin`
+  return `${trimmed}/`
 }
 
 /**

@@ -15,22 +15,11 @@ buildable, testable and releasable. See [docs/architecture.md](docs/architecture
 
 ## Two editions, one server
 
-The edition decides *how the app is packaged and opened*, not what the library
-contains. Either edition serves all three surfaces below.
+The [Windows desktop preview](https://github.com/LocalReel/LocalReel/releases/tag/v0.5.30-preview.1) opens a local library in its own window. The offline Setup includes the desktop app, its own Core and FFmpeg. Use a clean Windows account for evaluation. Migration from existing MSI or EXE installs is pending verification.
 
-| | Server edition | Desktop edition |
-|---|---|---|
-| What you get | The server and its web UI | The same server **plus** a desktop window |
-| How you open it | A browser at `127.0.0.1:3001` | A normal application window (Electron), opening the admin console |
-| Windows installer | ~6 MB | ~124 MB |
-| Best for | A NAS, a spare machine, phones and tablets on the same network | A laptop or a desktop where the app *is* the way in |
+The independent server runs separately and serves the web UI to browsers and connected devices. Its Windows download is a portable ZIP. The desktop installer leaves independent servers in place.
 
-Both install into the same folder and share the same data. They are separate
-products to Windows (so Apps & Features shows which one you have), and each one
-replaces the other when installed — you will not end up with two entries pointing
-at one directory. In-app updates follow the edition that is installed: a server
-installation is never handed a 300 MB desktop package, and a desktop
-installation keeps its shell when it updates.
+See the [desktop roadmap](docs/desktop-roadmap.md) for remaining rollout checks and planned features.
 
 ## Android app
 
@@ -125,7 +114,7 @@ and deployment forms are documented in [docs/surfaces.md](docs/surfaces.md).
 - **Local by design** — binds loopback only by default and requires a signed-in
   account; remote access is an explicit switch, and even then a request must come
   from the same origin.
-- **分发**：Windows 只提供 zip 与 MSI（桌面窗口是 MSI 的一个功能，安装时可勾选）；Linux 提供
+- **分发**：Windows 桌面是单一离线 Setup（`LocalReel-Setup-<version>-windows-x64.exe`），独立服务器使用 zip；Linux 提供
   editions; .deb with the systemd unit, AppImage and tarball for Linux (plus a
   desktop AppImage); macOS .dmg (plus a desktop .dmg); Docker image; and an
   experimental Synology .spk.
@@ -139,8 +128,8 @@ Each release carries:
 
 | Artifact | Size (approx.) | Notes |
 |---|---|---|
-| localreel-<version>-x64.msi | 124 MB | **The Windows installer.** Per-user, no administrator, wizard with a feature tree |
-| localreel-<version>-x64.zip | 6 MB | Server only, portable: extract and run |
+| LocalReel-Setup-<version>-windows-x64.exe | 197 MB | **The Windows desktop installer.** Per-user Inno Setup, offline, verified release payload |
+| localreel-<version>-x64.zip | 6 MB | Independent Windows server deployment, portable: extract and run |
 | SHA256SUMS.txt | - | SHA256 for every artifact |
 
 Linux and macOS releases add the tarball, .deb, AppImage, .dmg and the
@@ -148,27 +137,23 @@ desktop shell's own AppImage/dmg, all built on the matching runners.
 
 ### Which Windows download?
 
-- **Just want the app on this PC** -> the MSI, leaving **Desktop window** ticked
-  in the wizard. It installs the server and the Electron window, adds a Start
-  Menu entry, and starting it is the whole workflow.
-- **Running it on a NAS or a spare machine, watching from a browser** -> the same
-  MSI with **Desktop window** unticked, or the zip. The download is the same size
-  either way; what you save is memory at run time.
+- **Just want the app on this PC** -> the offline desktop Setup. It installs
+  the desktop, Core, embedded UI and playback dependencies for the current
+  user without asking for an administrator, then opens the local library.
+- **Running it on a NAS or a spare machine, watching from a browser** -> the
+  independent server zip. Desktop and server keep separate lifecycle and data.
 
-Installing is per-user: no administrator prompt, nothing written outside your
-profile. The wizard lets you choose the install directory; the default is
-%LOCALAPPDATA%\Programs\LocalReel. Pick a folder you own - not
-C:\Program Files, which the updater treats as a machine-wide install. The
-program and your library live in different folders, so uninstalling removes the
-program and keeps the library unless you tick the box that offers to delete it.
+Installing is per-user: no administrator prompt and nothing written outside
+your profile. The wizard lets you choose the install directory; the default is
+%LOCALAPPDATA%\Programs\LocalReel. The program and your library live in
+different folders, so uninstalling removes the program and always keeps your
+personal data; clearing data is a separate action inside the app.
 
 ```powershell
-# the wizard, with the feature tree
-msiexec /i localreel-<version>-x64.msi
-# unattended, both shapes, chosen folder
-msiexec /i localreel-<version>-x64.msi /qn INSTALLFOLDER="D:\Apps\LocalReel"
-# browser only
-msiexec /i localreel-<version>-x64.msi /qn ADDLOCAL=Core
+# the wizard
+.\LocalReel-Setup-<version>-windows-x64.exe
+# unattended, chosen folder
+.\LocalReel-Setup-<version>-windows-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="D:\Apps\LocalReel"
 ```
 
 > **Unsigned builds.** The installers and the executables are **not code-signed**,
@@ -200,13 +185,14 @@ The full walkthrough is in [docs/building.md](docs/building.md).
 2. **Develop** — the server runs from `localreel-core` with `.\scripts\dev.ps1`
    (port 3101, data in `.dev-data/`, isolated from any installed release on
    3001); the UI runs from `localreel-web` with `npm run dev`.
-3. **Package the desktop shell** — from `desktop/`, `npm install` then
-   `npm run pack`; the directory lands in `desktop/out/win-unpacked`. Without it,
-   `compose.ps1` builds the server edition only.
-4. **Compose artifacts** — from this repository, `.\scripts\compose.ps1` builds
-   the UI, embeds it into the server binary, stages the product and writes the
-   zip; add `-BuildMsi` for the installer. Then
-   `.\scripts\checksums.ps1` writes `dist/SHA256SUMS.txt`.
+3. **Build the desktop installer** — install the desktop dependencies once
+   (`npm ci` in `desktop/`), then run `.\scripts\build-desktop-setup.ps1`; it
+   builds the web UI, Core, lifecycle binaries, Electron payload and the single
+   offline `LocalReel-Setup-<version>-windows-x64.exe`.
+4. **Build the independent server zip** — `.\scripts\compose.ps1` builds and
+   stages the portable Windows server package. The MSI/WiX build chain has been
+   removed; old MSI packages are migration inputs only and are never built or
+   auto-applied by the new desktop release path.
 
 ## Releases
 
@@ -320,7 +306,7 @@ license that applies to the bundled build (GPL or LGPL). If you install your own
   切换并记住选择。
 - **本地优先**：默认只监听回环地址且需要登录；局域网访问是显式开关，打开后请求
   仍须同源。
-- **分发**：Windows 只提供 zip 与 MSI（桌面窗口是 MSI 的一个功能，安装时可勾选）；Linux 提供
+- **分发**：Windows 桌面是单一离线 Setup，独立服务器使用 zip；Linux 提供
   deb、AppImage、tar.gz（另有桌面版 AppImage）；macOS 提供 dmg（另有桌面版
   dmg）；以及 Docker 镜像与实验性的群晖 spk。
 
@@ -328,10 +314,10 @@ license that applies to the bundled build (GPL or LGPL). If you install your own
 
 从 [Releases](https://github.com/LocalReel/LocalReel/releases) 下载：
 
-- **只在这台电脑上用** → MSI，安装向导里保留「桌面窗口」勾选（服务器 + 窗口，一次装好）
-- **放在 NAS 或闲置机器上，用浏览器看** → 同一个 MSI，取消「桌面窗口」勾选，或直接用 zip
+- **只在这台电脑上用** → 离线桌面 Setup；无需管理员、无需联网，装好即可浏览本地媒体库
+- **放在 NAS 或闲置机器上，用浏览器看** → 独立服务器 zip；与桌面版各自拥有独立生命周期和数据
 
-安装向导会让你选择安装位置（默认 `%LOCALAPPDATA%\LocalReel`，无需管理员权限）。
+安装向导会让你选择安装位置（默认 `%LOCALAPPDATA%\Programs\LocalReel`，无需管理员权限）。
 数据存放在 `%LOCALAPPDATA%\LocalReel`（数据库、缩略图、转码缓存）与
 `%APPDATA%\LocalReel`（配置），与安装目录分离：升级、卸载、移动程序都不会影响
 媒体库与观看进度。

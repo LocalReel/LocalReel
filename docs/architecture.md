@@ -16,15 +16,15 @@ publishes documentation. Business logic lives in `localreel-core`.
 ```text
 LocalReel/ (this repository - product shell)
 ├── components.json          version pins: core 0.3.0, web 0.3.0, format 0.1.0
-├── scripts/compose.ps1      builds web + core, stages the zip (optionally MSI)
-├── scripts/build-msi.ps1    WiX 5 build of installer/localreel.wxs
+├── scripts/compose.ps1      builds web + core, stages the server zip
+├── scripts/build-desktop-setup.ps1  builds the per-user offline desktop Setup
 ├── scripts/checksums.ps1    SHA256SUMS.txt for the staged artifacts
-├── installer/               per-user MSI source (WixUI_InstallDir wizard)
+├── installer/               Inno Setup desktop source and legacy migration material
 └── docs/                    install, building, architecture, release notes
                 │
                 │ composes (build time)
                 ▼
-   localreel-web ──dist/──▶ localreel-core ──▶ localreel.exe ──▶ zip / MSI
+   localreel-web ──dist/──▶ localreel-core ──▶ localreel.exe ──▶ server zip / desktop payload
    (React + TS)            (Rust workspace,          (UI embedded)
                             kernel/media/api/server
                             + format crate)
@@ -148,12 +148,13 @@ Owns only composition and product output:
 
 - `components.json` — which component versions make up this product;
 - `scripts/compose.ps1` — build web, embed it into the server build, stage the
-  portable layout, write the zip, optionally invoke the MSI build;
-- `scripts/build-msi.ps1` + `installer/localreel.wxs` — per-user MSI with the
-  `WixUI_InstallDir` wizard;
+  independent portable layout and write the server zip;
+- `scripts/build-desktop-setup.ps1` + `installer/localreel-desktop.iss` — one
+  per-user offline Inno Setup with stable launcher, maintenance and verified
+  release payload;
 - `scripts/checksums.ps1` — `SHA256SUMS.txt` for the release artifacts;
-- `fix-config-msi.ps1` and the Linux scripts —
-  install lifecycle users run from the extracted package;
+- the Linux/macOS packaging scripts — install lifecycle users run from the
+  extracted package;
 - `docs/` and GitHub Releases — documentation, release notes, downloads.
 
 It contains no Rust, TypeScript or business logic, and it is the **only** place
@@ -214,26 +215,29 @@ component repositories stay independently releasable.
 
 ### 3. Artifact ownership
 
-Only this repository produces what a user downloads. `compose.ps1` stages a
-directory (and then the zip) containing:
+Only this repository produces what a user downloads. `compose.ps1` stages the
+independent server zip:
 
 ```text
 localreel-<version>-x64/
   localreel.exe            # server with the UI embedded
+  localreel-desktop.exe    # Windows tray launcher
   localreel.toml.example
   README.md, README.txt
   LICENSE
-  fix-config-msi.ps1
   docs/                    # product docs + core operations manual
   tools/                   # ffmpeg fetch/verify helpers
   ffmpeg/bin/...           # only with -FfmpegDir
 ```
 
-`build-msi.ps1` turns that stage into the MSI (with an administrative-extract
-validation and a check that the directory-choosing wizard is actually present);
-`checksums.ps1` hashes the `.zip`/`.msi` into `dist/SHA256SUMS.txt`. The core
-repository produces a binary and tests, never an installer.
-
+The Windows desktop installer is built separately by
+`scripts/build-desktop-setup.ps1`: it packs the Electron desktop, Core and
+FFmpeg into an immutable release payload and compiles the single per-user Inno
+Setup. `scripts/make-desktop-update-v2.py` records the final Setup digest in the
+signed desktop update manifest. `checksums.ps1` hashes the final `.zip` and
+`.exe` artifacts into `dist/SHA256SUMS.txt`. The old MSI/WiX build chain was
+removed; old MSI files remain migration inputs only. The core repository
+produces a binary and tests, never an installer.
 ## Why `localreel-core` no longer builds installers
 
 Packaging used to live in `localreel-core` (`package.ps1`, `build-msi.ps1`,

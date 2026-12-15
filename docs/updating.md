@@ -1,95 +1,49 @@
 # Updating LocalReel
 
-LocalReel can update itself from the console. The check is passive by default:
-nothing is downloaded or installed until an administrator asks for it.
+## Windows desktop
 
-## What happens
+Updates are manual by default. The desktop app never downloads or installs
+anything until the person asks. In **Settings → Desktop updates** the check
+frequency can optionally be set to **Daily** or **Weekly**; automatic checks only
+look for a newer update and never download or install it.
 
-1. **Check.** The console's Overview page asks `GET /api/v1/admin/update`. The
-   server reads the latest release feed at most once per `interval_hours`
-   (default 24) and reports the version, the release page and whether something
-   newer exists.
-2. **Download.** *Download and install* asks the server to fetch the signed
-   manifest (`update.json`) and its detached signature (`update.json.sig`),
-   verify both against the public key compiled into the binary, refuse a
-   version that is not newer, and download the installer for this platform.
-   HTTPS only; the file is written as `.part` and renamed only after the size
-   and SHA-256 match the manifest.
-3. **Install.** *Install and restart* starts a short PowerShell sequencer: it
-   waits for this process to exit, then runs
-   `msiexec /i <downloaded>.msi /qb /norestart`. Windows Installer replaces the
-   program, and the page reconnects once the server is back.
+1. Open **Settings → Desktop updates** and choose **Check for updates**.
+2. The main process fetches the signed `desktop-update-v2.json` manifest and its
+   detached signature over HTTPS, then asks `maintenance\localreel-maintenance.exe`
+   to verify the signature, product, channel, platform, current version and
+   compatibility range against the public key compiled into the release. A
+   malformed, tampered, expired or downgrade manifest is refused.
+3. **Download update** writes the single Setup into a private transaction
+   directory as `.part`. The main process reports real received/total bytes; the
+   button can cancel, and a cancelled transaction never resumes itself from a
+   late progress event. The Setup only becomes usable after the maintenance
+   binary verifies its size and SHA-256 against the signed manifest.
+4. **Install and restart** launches the verified per-user Setup silently, then
+   closes this process so it is not holding the files. The Setup updates the
+   stable launcher, maintenance component and release payload; personal data,
+   accounts and playback progress stay in their separate data root.
+5. **Choose offline package folder…** expects a folder containing
+   `desktop-update-v2.json`, `desktop-update-v2.json.sig` and the Setup named by
+   the manifest. It runs the same verification as the online path.
 
-Nothing is installed in the background, no channel is switched, and no
-downgrade is offered.
+The update card shows the installed version and the real phase/error from the
+main process; a failed check does not report "up to date". The page does not
+accept URLs, command lines or arbitrary executables from Web content or remote
+pages.
 
-## Which installations can update themselves
+Not yet implemented in this build: snooze/reminders after a verified download and
+the full in-use/restart hand-off UI (U01–U14). The Settings card is the working
+manual subset.
 
-| Installed as | Button | Why |
-|---|---|---|
-| Per-user MSI (`%LOCALAPPDATA%\Programs\LocalReel`) | yes | the package is scoped to the user, so `msiexec` needs no elevation |
-| Per-user `setup.exe` from 0.5.x | yes | same scope; the update installs the MSI over it |
-| Machine-wide MSI (`Program Files`) | no | replacing it requires an administrator; the card links to the release page |
-| zip / tarball / build directory | no | there is no installer to hand over |
-| Docker image, Synology package | no | update those with `docker pull` and the package centre |
+## Independent server deployments
 
-The card always says which case applies, so a button is never shown that would
-fail. Installing the MSI somewhere other than the per-user programs folder makes
-the updater treat the installation as a bare copy and stop applying updates
-itself — keep the default folder.
+An independent server is not updated by the desktop updater. Replace the server
+zip with the new version, or use the deployment's own package manager/update
+mechanism. Non-Windows packaging and its update channels are unchanged.
 
-## Configuration
+## Legacy Windows installs
 
-```toml
-[update]
-# Check automatically and show the card. Default: true.
-check = true
-# Release feed used for "is there something newer". Default: the public API.
-# feed = "https://api.github.com/repos/LocalReel/LocalReel/releases/latest"
-# How often the feed is read, in hours. Default: 24.
-interval_hours = 24
-# The signed manifest used by the download and install path. Default: the
-# latest release asset. Point it at a mirror to keep updates on the LAN.
-# manifest = "https://mirror.internal/localreel/update.json"
-```
-
-A mirror only serves bytes: the signature is verified against the key compiled
-into the binary, so a mirror cannot forge a release.
-
-## The signing key
-
-`crates/localreel-update/pubkey.txt` holds the public half (hex) that is
-compiled into every binary. The private half lives only in the
-`UPDATE_SIGNING_KEY` secret of the release workflow.
-
-To rotate:
-
-```bash
-# 1. A new key pair. Keep signing.pem out of the repository.
-openssl genpkey -algorithm ED25519 -out signing.pem
-
-# 2. The public half, as the 32 bytes at the end of the DER key.
-openssl pkey -in signing.pem -pubout -outform DER -out public.der
-tail -c 32 public.der | xxd -p -c 64     # paste into pubkey.txt
-
-# 3. The private half, exactly as the workflow expects it (PEM text).
-cat signing.pem                          # paste into the UPDATE_SIGNING_KEY secret
-```
-
-A release carries the new public key only after it is installed, so rotate by
-shipping one release signed with the *old* key that already contains the new
-public key, then switching the secret for the next one.
-
-## Troubleshooting
-
-- **"the signature does not match the manifest"** — the manifest was edited or
-  signed with a different key than the one in this binary. Nothing is
-  installed. Use the release page.
-- **"this release has no build for windows-x64"** — the release did not attach
-  an installer for this platform. Check the workflow log.
-- **"this installation cannot update itself (system_msi)"** — download the new
-  MSI from the release page.
-- **The install button stops at "installing"** — Windows Installer takes over
-  after the server exits; give it a minute and reload. If the new version does
-  not start, run the MSI by hand; it upgrades the existing installation in
-  place.
+Old MSI and 0.5.x `setup.exe` installations are migration inputs. The new
+desktop release path does not generate an MSI and does not place a shell Setup
+into an MSI asset field; old clients must not be shown an automatic install they
+cannot apply. Migration behaviour is specified separately in W3.

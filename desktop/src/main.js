@@ -22,17 +22,26 @@
 
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const path = require('node:path')
+const fs = require('node:fs')
+const { resolveAppTarget } = require('./window-target')
 const { writeFile } = require('node:fs/promises')
 
 const { ensureServer, stopServer } = require('./server')
 const { isSameOrigin, startUrl, logsDirectory } = require('./navigation')
 const design = require('./design/tokens.cjs')
+const { createUpdateService, resolveDataRoot, resolveInstallRoot } = require('./update-runtime')
 
 let serverChild = null
 let stopping = false
 let bootWindow = null
 let appWindow = null
+const appWindows = new Set()
 let booting = false
+let appOrigin = null
+let updateService = null
+let updateCheckTimer = null
+let runtimeLease = null
+let updatePromptOpen = false
 
 const smokeArg = process.argv.find(arg => arg.startsWith('--smoke='))
 const smokeFile = smokeArg ? smokeArg.slice('--smoke='.length) : null
@@ -87,6 +96,7 @@ function createBootWindow() {
 
 function createWindow(url) {
   const colors = palette()
+  appOrigin = new URL(url).origin
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -105,6 +115,7 @@ function createWindow(url) {
       nodeIntegration: false,
       sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [`--localreel-app-origin=${appOrigin}`],
     },
   })
 
@@ -124,7 +135,22 @@ function createWindow(url) {
   })
 
   void window.loadURL(url)
+  appWindows.add(window)
+  window.on('closed', () => {
+    appWindows.delete(window)
+    if (appWindow === window) {
+      appWindow = [...appWindows].find(candidate => !candidate.isDestroyed()) ?? null
+    }
+  })
   return window
+}
+
+/** Open another window on the same trusted loopback app, optionally at a route. */
+function createAppWindow(target = '/') {
+  if (!appOrigin) return null
+  const url = resolveAppTarget(appOrigin, target)
+  if (!url) return null
+  return createWindow(url)
 }
 
 /**
@@ -232,21 +258,162 @@ function wireIpc() {
   ipcMain.on('localreel:set-theme', (_event, colors) => {
     if (!colors || typeof colors !== 'object') return
     const background = typeof colors.background === 'string' ? colors.background : null
-    if (background && appWindow && !appWindow.isDestroyed()) {
-      appWindow.setBackgroundColor(background)
+    const senderWindow = BrowserWindow.fromWebContents(_event.sender)
+    const target = senderWindow && !senderWindow.isDestroyed() ? senderWindow : appWindow
+    if (background && target && !target.isDestroyed()) {
+      target.setBackgroundColor(background)
     }
-    if (appWindow && !appWindow.isDestroyed() && process.platform !== 'linux') {
+    if (target && !target.isDestroyed() && process.platform !== 'linux') {
       const foreground = typeof colors.foreground === 'string' ? colors.foreground : palette().foreground
-      appWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: foreground, height: 56 })
+      target.setTitleBarOverlay({ color: '#00000000', symbolColor: foreground, height: 56 })
     }
   })
+
+  const trustedSender = event => {
+    if (!appOrigin) return false
+    try {
+        return event.senderFrame === event.sender.mainFrame &&
+          appWindows.has(BrowserWindow.fromWebContents(event.sender)) &&
+          new URL(event.senderFrame.url).origin === appOrigin
+    } catch {
+      return false
+    }
+  }
+
+  ipcMain.handle('localreel:pick-folder', async event => {
+    if (!trustedSender(event)) return null
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(owner, {
+      title: 'Select a folder for LocalReel',
+      properties: ['openDirectory'],
+    })
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]
+  })
+
+  ipcMain.handle('localreel:pick-files', async event => {
+    if (!trustedSender(event)) return []
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(owner, {
+      title: 'Select media files for LocalReel',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Video',
+          extensions: ['mp4', 'mkv', 'webm', 'mov', 'm4v', 'avi', 'ts', 'm2ts'],
+        },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    })
+    return result.canceled ? [] : result.filePaths
+  })
+
+  ipcMain.handle('localreel:app-paths', event => {
+    if (!trustedSender(event)) return null
+    return {
+      installRoot: resolveInstallRoot(process.env, app),
+      dataRoot: resolveDataRoot(process.env, app),
+      programDir: path.dirname(app.getPath('exe')),
+    }
+  })
+
+  ipcMain.handle('localreel:toggle-fullscreen', event => {
+    if (!trustedSender(event)) return null
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const target = owner && !owner.isDestroyed() ? owner : appWindow
+    if (!target || target.isDestroyed()) return null
+    const next = !target.isFullScreen()
+    target.setFullScreen(next)
+    return next
+  })
+
+  ipcMain.handle('localreel:open-window', (event, target = '/') => {
+    if (!trustedSender(event)) return false
+    const window = createAppWindow(typeof target === 'string' ? target : '/')
+    return Boolean(window && !window.isDestroyed())
+  })
+
+  const updateEvent = event => {
+    if (!trustedSender(event) || !updateService) return false
+    return true
+  }
+  ipcMain.handle('localreel:update-status', event => {
+    if (!updateEvent(event)) return null
+    return updateService.getState()
+  })
+  ipcMain.handle('localreel:update-check', async event => {
+    if (!updateEvent(event)) return null
+    return updateService.check()
+  })
+  ipcMain.handle('localreel:update-download', async event => {
+    if (!updateEvent(event)) return null
+    return updateService.download()
+  })
+  ipcMain.handle('localreel:update-cancel', event => {
+    if (!updateEvent(event)) return null
+    return updateService.cancelDownload()
+  })
+  ipcMain.handle('localreel:update-choose-offline', async event => {
+    if (!updateEvent(event)) return null
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const result = await dialog.showOpenDialog(owner, {
+      title: 'Select an offline LocalReel update package folder',
+      properties: ['openDirectory'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return updateService.getState()
+    return updateService.verifyOffline(result.filePaths[0])
+  })
+  ipcMain.handle('localreel:update-install', async event => {
+    if (!updateEvent(event) || updatePromptOpen || stopping) return null
+    const pending = updateService.getState()
+    if (pending.phase !== 'ready') return pending
+    updatePromptOpen = true
+    try {
+      const zh = app.getLocale().startsWith('zh')
+      const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+        type: 'question', title: 'LocalReel', defaultId: 0, cancelId: 0,
+        buttons: zh ? ['稍后', '退出并更新'] : ['Later', 'Quit and update'],
+        message: zh ? `安装 LocalReel ${pending.toVersion}？` : `Install LocalReel ${pending.toVersion}?`,
+        detail: zh ? `将停止播放并关闭全部 ${appWindows.size} 个窗口和本机服务。` :
+          `Playback will stop. All ${appWindows.size} windows and the local service will close.`,
+      })
+      if (response !== 1 || stopping || updateService.getState().revision !== pending.revision) {
+        return updateService.getState()
+      }
+      const state = await updateService.installNow()
+      setImmediate(() => app.quit())
+      return state
+    } finally {
+      updatePromptOpen = false
+    }
+  })
+  ipcMain.handle('localreel:update-set-frequency', (event, frequency) => {
+    if (!updateEvent(event) || !updateService) return null
+    return updateService.setCheckFrequency(frequency)
+  })
+}
+
+function scheduleUpdateChecks() {
+  const tick = () => {
+    if (!updateService) return
+    const state = updateService.getState()
+    if (state.phase !== 'idle' && state.phase !== 'no_update') return
+    if (!updateService.isCheckDue()) return
+    void updateService.check()
+  }
+  setTimeout(tick, 30_000).unref?.()
+  if (updateCheckTimer) clearInterval(updateCheckTimer)
+  updateCheckTimer = setInterval(tick, 60 * 60 * 1000)
+  updateCheckTimer.unref?.()
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows()
+    const window =
+      appWindow && !appWindow.isDestroyed()
+        ? appWindow
+        : BrowserWindow.getAllWindows().find(candidate => !candidate.isDestroyed())
     if (window) {
       if (window.isMinimized()) window.restore()
       window.focus()
@@ -254,8 +421,29 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    // Setup holds an exclusive Windows handle during maintenance. Keep this
+    // shared handle until process exit, including the owned Core's shutdown.
+    const root = process.env.LOCALREEL_INSTALL_ROOT
+    if (root && fs.existsSync(path.join(root, 'state', 'identity.json'))) {
+      try {
+        runtimeLease = fs.openSync(path.join(root, 'state', 'desktop.lock'), 'a+')
+      } catch {
+        dialog.showErrorBox('LocalReel', app.getLocale().startsWith('zh')
+          ? '正在维护或无法访问安装目录，请稍后重试。'
+          : 'Maintenance in progress or installation directory unavailable. Try again later.')
+        app.quit()
+        return
+      }
+    }
     // Follow the desktop's theme until the page tells us otherwise.
     nativeTheme.themeSource = 'system'
+    updateService = createUpdateService(app)
+    updateService.onChange(state => {
+      for (const window of appWindows) {
+        if (!window.isDestroyed()) window.webContents.send('localreel:update-state', state)
+      }
+    })
+    scheduleUpdateChecks()
     wireIpc()
     bootWindow = createBootWindow()
     void start()
@@ -267,12 +455,14 @@ if (!app.requestSingleInstanceLock()) {
   // gone before the installer can replace the binary, so the first quit is
   // postponed until the child exits.
   app.on('before-quit', event => {
-    if (stopping || !serverChild) return
+    if (!serverChild) return
     event.preventDefault()
+    if (stopping) return
     stopping = true
     log('stopping the server before quitting')
     void stopServer(serverChild).then(stopped => {
       log(stopped ? 'server stopped' : 'server did not stop in time')
+      serverChild = null
       app.quit()
     })
   })

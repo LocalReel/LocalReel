@@ -77,10 +77,12 @@ jobs:
         run: |
           $stage = Get-ChildItem product/dist -Directory -Filter 'localreel-*-x64' | Select-Object -First 1
           if (-not $stage) { throw 'no staged package' }
-          foreach ($required in @('localreel.exe', 'localreel-desktop.exe', 'docs', 'desktop\LocalReel.exe')) {
+          foreach ($required in @('localreel.exe', 'localreel-desktop.exe', 'docs')) {
             $path = Join-Path $stage.FullName $required
             if (-not (Test-Path -LiteralPath $path)) { throw "missing from the package: $required" }
           }
+          if (Test-Path (Join-Path $stage.FullName 'desktop')) { throw 'desktop leaked into the server package' }
+          if (-not (Test-Path 'product/desktop/out/win-unpacked/LocalReel.exe')) { throw 'missing desktop shell' }
           $exe = Join-Path $stage.FullName 'localreel.exe'
           & $exe --version
           Write-Host "stage ok: $($stage.Name)"

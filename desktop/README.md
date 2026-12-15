@@ -1,14 +1,8 @@
 # LocalReel desktop shell
 
-An Electron window onto the LocalReel server that is already running on this
-machine. It is a shell, not a second copy of the app: the window loads
-`http://127.0.0.1:<port>/admin`, so the UI keeps its cookie session, its
-relative API paths and its CSP exactly as a browser would see them.
-
-The desktop edition is the **administrator's window**: it opens the console
-(sources, accounts, plugins, jobs, settings). The console rail still reaches the
-consumer surfaces — Library and Reels — so the same window can also watch the
-library; viewer accounts should use the browser or the Android app.
+The Windows desktop opens the local home page at `http://127.0.0.1:<port>/`.
+It starts a bundled Core for the library and playback. Administration remains
+available as a separate destination. See the [desktop roadmap](../docs/desktop-roadmap.md).
 
 ## Running it
 
@@ -50,9 +44,9 @@ The shell looks for a server in this order:
    `desktop\` and the server sits one level up.
 5. `localreel` on `PATH`.
 
-If one already answers `/api/v1/health` on the port, the shell attaches to it and
-leaves it running; only a server the shell started is stopped when the window
-closes.
+The desktop verifies its Core with a per-launch identity handshake. If another
+service occupies the preferred port, the desktop can start on another port.
+Only the child process owned by this session is eligible for shutdown.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -110,37 +104,30 @@ npm test
 ## Packaging
 
 ```powershell
-# 1. put the server where the shell will look for it
-copy ..\dist\localreel.exe resources\server\localreel.exe
-# 2. build an unpacked app directory (the WiX installer harvests this)
-npm run pack
+# from the product checkout, with sibling localreel-core/localreel-web
+npm ci
+..\scripts\build-desktop-setup.ps1
 ```
 
-`npm run pack` writes `out\win-unpacked\` — `LocalReel.exe` plus
-`resources\app.asar` and, when the binary was copied in first, the server under
-`resources\server`. In the release pipeline the binary is *not* copied in: the
-installer places the server one level above this directory, which is why the
-lookup above includes `../localreel.exe`.
-
-The WiX installer is what users run: `scripts/compose.ps1` stages this directory
-into the product, `scripts/build-msi.ps1 -Edition desktop` harvests every file
-into components, and the shortcuts point at `desktop\LocalReel.exe`. `npm run
-dist` additionally produces a `.dmg` (macOS) and an `.AppImage` (Linux) on those
-platforms; the release workflow runs it for both.
+The product script builds the web UI, Core/lifecycle binaries and Electron shell,
+stages the verified release payload under `build/desktop-v1`, then compiles the
+single per-user Inno Setup `LocalReel-Setup-<version>-windows-x64.exe`. The
+independent server zip is built separately by `scripts/compose.ps1`. `npm run
+dist` still produces `.dmg`/`.AppImage` on macOS/Linux for the non-Windows
+desktop packaging path; Windows uses the Inno Setup only.
 
 ## Updates
 
-There is no `electron-updater` here on purpose. The server signs and verifies its
-own `update.json` (ed25519), downloads the release MSI and hands it to
-`msiexec`, waiting for the server process to be gone first. The shell's only job
-in that sequence is to get out of the way: when the server exits because it is
-installing, the window closes too, and `before-quit` waits for the child process
-to be gone before letting the app exit.
-
-The MSI carries both shapes as features, so an update keeps whatever the
-installation already had: an installation with `desktop/LocalReel.exe` keeps its
-window, and a browser-only installation stays browser-only.
-
+There is no `electron-updater` here on purpose. The main process `src/update.js`
+implements the W4 transaction: it fetches the signed `desktop-update-v2.json`
+manifest, delegates verification to the stable maintenance binary, downloads the
+Setup into a private transaction directory, verifies its size/SHA-256 and only
+then offers install. Offline packages go through the same verification. The
+renderer reaches it only through the trusted preload bridge and whitelisted IPC;
+it never supplies URLs, commands or executable paths. After a verified Setup is
+launched silently, the shell quits so it is not holding files; the lifecycle
+maintenance component updates the stable launcher/payload and keeps personal
+data. The full in-use/restart/snooze UX and VM-verified hand-off remain pending.
 ## Known environment trap
 
 If `ELECTRON_RUN_AS_NODE=1` is set in the environment (some tools set it
