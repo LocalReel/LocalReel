@@ -65,7 +65,9 @@ function Assert-Removed {
         if (Test-Path -LiteralPath $file) { throw "Uninstall left $file" }
     }
 }
-$msi = Get-HistoricalInstaller v0.5.29 localreel-0.5.29-x64.msi ab6e809824f8e0423d948cf0c9e74a7b0872bf18d5c2f651e97b9def62fb8890
+# 0.5.29 fails before installing on hosted Windows (CostInitialize error 1314).
+# Use the preceding WiX package for real per-user registration and removal.
+$msi = Get-HistoricalInstaller v0.5.28 localreel-0.5.28-x64.msi 0cec44f7f991a95ecbbad861f4f54f9d3c7dac00769bbe693c96218e31fc2fd9
 $old = Get-HistoricalInstaller v0.5.9 localreel-0.5.9-x64-desktop-setup.exe 66087341e7e594e65cad0be85e7e3166cc95b2d67efa01fbadb2597e0038d33d
 $preview = Get-HistoricalInstaller v0.5.31-preview.1 LocalReel-Setup-0.5.31-windows-x64.exe 2e03243dd7bde5b944a0da09d48dc6c9577801084a9afb3d3419b2464f01dee5
 $db = "$data\localreel.db"
@@ -87,10 +89,10 @@ Invoke-DesktopSetup $setup 'refuse-legacy-exe' -Reject
 Invoke-Package $old @('/S','/uninstall',"/D=`"$root`"") 'remove-legacy-exe'
 if (Test-Path $legacyEntry) { throw 'Legacy registration still present' }
 Assert-Preserved
-Invoke-Package msiexec.exe @('/i',"`"$msi`"",'/qn','/norestart',"SystemDrive=$env:SystemDrive","INSTALLFOLDER=`"$root`"","/l*v `"$work\legacy-msi.log`"") 'legacy-msi'
+Invoke-Package msiexec.exe @('/i',"`"$msi`"",'/qn','/norestart',"INSTALLFOLDER=`"$root`"","/l*v `"$work\legacy-msi.log`"") 'legacy-msi'
 if (!(Test-Path "$root\localreel.exe")) { throw 'MSI did not install in the expected directory' }
 Invoke-DesktopSetup $setup 'refuse-legacy-msi' -Reject
-Invoke-Package msiexec.exe @('/x',"`"$msi`"",'/qn','/norestart',"SystemDrive=$env:SystemDrive","/l*v `"$work\remove-msi.log`"") 'remove-msi'
+Invoke-Package msiexec.exe @('/x',"`"$msi`"",'/qn','/norestart',"/l*v `"$work\remove-msi.log`"") 'remove-msi'
 Assert-Preserved
 if (Test-Path $root) {
     if (Get-ChildItem -LiteralPath $root -Force) {
