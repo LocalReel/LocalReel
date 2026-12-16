@@ -112,7 +112,7 @@ if (isTrustedAppPage()) {
     toggleFullscreen: () => ipcRenderer.invoke('localreel:toggle-fullscreen'),
     openWindow: target => ipcRenderer.invoke('localreel:open-window', target),
     platform: process.platform,
-    update: {
+    update: process.platform === 'win32' && process.arch === 'x64' ? {
       status: () => ipcRenderer.invoke('localreel:update-status'),
       check: () => ipcRenderer.invoke('localreel:update-check'),
       download: () => ipcRenderer.invoke('localreel:update-download'),
@@ -125,6 +125,6 @@ if (isTrustedAppPage()) {
         updateListeners.add(callback)
         return () => updateListeners.delete(callback)
       },
-    },
+    } : undefined,
   })
 }

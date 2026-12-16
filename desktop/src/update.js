@@ -253,7 +253,7 @@ class UpdateService {
   }
 
   async check() {
-    if (['checking', 'downloading', 'installing'].includes(this.state.phase)) return this.getState()
+    if (['checking', 'downloading', 'ready', 'installing'].includes(this.state.phase)) return this.getState()
     if (!this.manifestUrl) {
       this.setState({
         phase: 'no_update',
@@ -370,11 +370,13 @@ class UpdateService {
       finishedAt: null,
       readySetupPath: null,
     })
-    await this.persist()
     let writer = null
     let received = 0
     let etag = null
+    // Only count network inactivity. A large Setup may take many minutes.
+    const timeout = setTimeout(() => controller.abort(new Error('download timed out')), this.fetchTimeoutMs)
     try {
+      await this.persist()
       await fsp.mkdir(dir, { recursive: true })
       if (typeof asset.url !== 'string' || !asset.url.startsWith('https://')) {
         throw new Error('update asset must be https')
@@ -450,10 +452,12 @@ class UpdateService {
       }
       const reader = response.body?.getReader?.()
       if (!reader) throw new Error('download response has no body')
-      writer = fs.createWriteStream(partPath, { flags: appending ? 'a' : 'w' })
+      writer = await fsp.open(partPath, appending ? 'a' : 'w')
       let lastReport = received
       for (;;) {
+        timeout.refresh()
         const { done, value } = await reader.read()
+        controller.signal.throwIfAborted()
         if (done) break
         if (this.cancelRequested || this.state.phase !== 'downloading' || controller.signal.aborted) {
           await reader.cancel?.()
@@ -461,9 +465,7 @@ class UpdateService {
         }
         received += value.byteLength
         if (received > (asset.bytes || 0)) throw new Error('download is larger than the signed size')
-        if (!writer.write(Buffer.from(value))) {
-          await new Promise(resolve => writer.once('drain', resolve))
-        }
+        await writer.writeFile(value)
         if (received - lastReport >= 256 * 1024 || received === asset.bytes) {
           lastReport = received
           if (!this.cancelRequested && this.state.phase === 'downloading') {
@@ -472,7 +474,8 @@ class UpdateService {
           }
         }
       }
-      await new Promise((resolve, reject) => writer.end(error => (error ? reject(error) : resolve())))
+      clearTimeout(timeout)
+      await writer.close()
       writer = null
       if (this.cancelRequested) throw new Error('cancelled')
       if (received !== asset.bytes) {
@@ -480,6 +483,8 @@ class UpdateService {
       }
       this.setState({ received })
       await this.verifyUpdate({ manifestPath: path.join(dir, MANIFEST_NAME), signaturePath: path.join(dir, SIGNATURE_NAME), setupPath: partPath })
+      if (this.cancelRequested) throw new Error('cancelled')
+      this.setState({ cancelable: false })
       await fsp.rm(metaPath, { force: true })
       await fsp.rename(partPath, finalPath)
       this.setState({
@@ -490,7 +495,6 @@ class UpdateService {
         cancelable: false,
         retryable: false,
         requiresRestart: true,
-        resumeAvailable: false,
         readySetupPath: finalPath,
         finishedAt: this.now(),
         errorCode: null,
@@ -499,16 +503,9 @@ class UpdateService {
       await this.persist()
       return this.getState()
     } catch (error) {
-      if (writer) {
-        await new Promise(resolve => {
-          if (writer.closed) {
-            resolve()
-            return
-          }
-          writer.once('close', resolve)
-          writer.destroy()
-        })
-      }
+      clearTimeout(timeout)
+      if (writer) await writer.close().catch(() => {})
+      if (!controller.signal.aborted) controller.abort()
       let canResume = false
       if (etag && received > 0 && received < (asset.bytes || 0)) {
         try {
@@ -559,6 +556,7 @@ class UpdateService {
       await this.persist()
       return this.getState()
     } finally {
+      clearTimeout(timeout)
       this.cancelRequested = false
       if (this.abortController === controller) this.abortController = null
     }
@@ -588,7 +586,7 @@ class UpdateService {
     }
   }
   cancelDownload() {
-    if (this.state.phase !== 'downloading') return this.getState()
+    if (this.state.phase !== 'downloading' || !this.state.cancelable) return this.getState()
     this.cancelRequested = true
     try { this.abortController?.abort?.() } catch {}
     const snapshot = this.setState({ cancelable: false })
@@ -598,7 +596,7 @@ class UpdateService {
 
   async verifyOffline(packageDirectory) {
     if (['checking', 'downloading', 'installing'].includes(this.state.phase)) return this.getState()
-    this.setState({ phase: 'checking', cancelable: false })
+    this.setState({ ...freshState(), phase: 'checking', fromVersion: this.currentVersion })
     const directory = path.resolve(packageDirectory)
     const manifestPath = path.join(directory, MANIFEST_NAME)
     const signaturePath = path.join(directory, SIGNATURE_NAME)

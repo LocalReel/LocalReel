@@ -13,6 +13,39 @@ const SIGNATURE = 'ab'.repeat(64)
 const SETUP_BYTES = Buffer.alloc(4096, 7)
 const SETUP_NAME = 'LocalReel-Setup-0.6.0-windows-x64.exe'
 
+test('a check from a second window preserves the verified installer', async () => {
+  const { service } = makeService()
+  await service.check()
+  const ready = await service.download()
+  assert.equal(ready.phase, 'ready')
+  assert.deepEqual(await service.check(), ready)
+})
+
+test('cancelling during final verification prevents the ready transition', async () => {
+  const { service } = makeService({ verifyUpdate: async ({ setupPath }) => {
+    if (setupPath) service.cancelDownload()
+  } })
+  await service.check()
+  const state = await service.download()
+  assert.equal(state.phase, 'download_cancelled')
+  assert.equal(state.readySetupPath, null)
+})
+
+test('a stalled Setup request times out and a later retry succeeds', async () => {
+  const { service } = makeService()
+  await service.check()
+  const fetch = service.fetchImpl
+  service.fetchTimeoutMs = 60
+  service.fetchImpl = (_, { signal }) => new Promise((_, reject) => {
+    signal.throwIfAborted()
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+  assert.equal((await service.download()).errorCode, 'update.network')
+  service.fetchImpl = fetch
+  service.fetchTimeoutMs = 30000
+  assert.equal((await service.download()).phase, 'ready')
+})
+
 test('a signed same-version result clears stale assets and shows no update', async () => {
   const { service } = makeService({ verifyUpdate: async () => { throw new Error('version is not newer') } })
   const result = await service.check()

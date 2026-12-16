@@ -302,6 +302,8 @@ async function ensureServer({
   intervalMs = 250,
   log = () => {},
   onPhase = () => {},
+  onSpawn = () => {},
+  signal,
   freePort = findFreePort,
   portBusy = portInUse,
   token = crypto.randomBytes(24).toString('hex'),
@@ -325,6 +327,7 @@ async function ensureServer({
   const candidates = serverCandidates({ env, appPath, resourcesPath })
   const bundled = bundledFfmpegEnv({ resourcesPath, env })
   for (const binary of [...new Set(candidates)]) {
+    signal?.throwIfAborted()
     onPhase('starting')
     log(`starting ${binary}`)
     let child
@@ -352,10 +355,12 @@ async function ensureServer({
       log(`could not start ${binary}: ${error.message}`)
     })
     child.once('exit', () => { failed = true })
+    onSpawn(child)
     child.stdout?.on('data', chunk => log(String(chunk).trimEnd()))
     child.stderr?.on('data', chunk => log(String(chunk).trimEnd()))
     onPhase('connecting')
     for (let attempt = 0; attempt < attempts && !failed; attempt += 1) {
+      signal?.throwIfAborted()
       const identity = await probeIdentity(fetchImpl, url, token)
       if (
         identity &&

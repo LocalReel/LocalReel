@@ -177,11 +177,19 @@ jobs:
           if ($hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
             throw "Inno Setup digest mismatch: $hash"
           }
-          Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\InnoSetup6' -Wait
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\InnoSetup6' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup failed: $($process.ExitCode)" }
 
       - name: Install FFmpeg for the offline payload
         shell: pwsh
-        run: choco install ffmpeg -y --no-progress
+        run: |
+          choco install ffmpeg -y --no-progress
+          if ($LASTEXITCODE) { throw 'FFmpeg installation failed' }
+          $bin = Get-ChildItem "$env:ChocolateyInstall\lib\ffmpeg*" -Filter ffmpeg.exe -Recurse -File |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'ffprobe.exe') } |
+            Select-Object -First 1
+          if (!$bin) { throw 'No FFmpeg and FFprobe pair found' }
+          "LOCALREEL_FFMPEG_DIR=$($bin.DirectoryName)" >> $env:GITHUB_ENV
 
       - name: Install web dependencies
         working-directory: localreel-web
@@ -195,6 +203,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ needs.version.outputs.version }}"
+          $env:NPM = (Get-Command npm.cmd).Source
           ./product/scripts/build-desktop-setup.ps1 -Version $version -OutputDir "$PWD\product\dist" -Iscc 'C:\InnoSetup6\ISCC.exe'
 
       # The independent Windows server deployment stays a portable zip. The
@@ -562,7 +571,7 @@ jobs:
   # minutes. The legs push per-architecture tags; docker-manifest merges them.
   docker-publish:
     name: docker push (${{ matrix.arch }})
-    needs: [version, docker, desktop-tests]
+    needs: [version, docker, desktop-tests, windows, linux, macos, spk]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     strategy:
       fail-fast: false

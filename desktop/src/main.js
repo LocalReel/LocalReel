@@ -32,6 +32,7 @@ const design = require('./design/tokens.cjs')
 const { createUpdateService, resolveDataRoot, resolveInstallRoot } = require('./update-runtime')
 
 let serverChild = null
+const shutdown = new AbortController()
 let stopping = false
 let bootWindow = null
 let appWindow = null
@@ -168,13 +169,19 @@ function overlayFor(colors) {
 
 /** Ask the server to stop, then replace the boot window with the app. */
 async function start() {
-  if (booting) return
+  if (booting || shutdown.signal.aborted) return
   booting = true
   send('localreel:boot-status', { phase: 'probing' })
 
   let result
   try {
+    if (serverChild) {
+      if (!await stopServer(serverChild)) throw new Error('Previous Core is still stopping. Retry shortly.')
+      serverChild = null
+    }
     result = await ensureServer({
+      signal: shutdown.signal,
+      onSpawn: child => { serverChild = child },
       appPath: app.getAppPath(),
       resourcesPath: process.resourcesPath,
       log,
@@ -188,6 +195,7 @@ async function start() {
     })
     return
   }
+  if (shutdown.signal.aborted) return
   serverChild = result.spawned ? result.child : null
   booting = false
 
@@ -437,13 +445,13 @@ if (!app.requestSingleInstanceLock()) {
     }
     // Follow the desktop's theme until the page tells us otherwise.
     nativeTheme.themeSource = 'system'
-    updateService = createUpdateService(app)
-    updateService.onChange(state => {
+    if (process.platform === 'win32' && process.arch === 'x64') updateService = createUpdateService(app)
+    updateService?.onChange(state => {
       for (const window of appWindows) {
         if (!window.isDestroyed()) window.webContents.send('localreel:update-state', state)
       }
     })
-    scheduleUpdateChecks()
+    if (updateService) scheduleUpdateChecks()
     wireIpc()
     bootWindow = createBootWindow()
     void start()
@@ -455,6 +463,8 @@ if (!app.requestSingleInstanceLock()) {
   // gone before the installer can replace the binary, so the first quit is
   // postponed until the child exits.
   app.on('before-quit', event => {
+    shutdown.abort()
+    updateService?.dispose()
     if (!serverChild) return
     event.preventDefault()
     if (stopping) return

@@ -30,6 +30,27 @@ const {
   stopServer,
 } = require('../src/server')
 
+test('shutdown during boot owns the child before its first probe and prevents fallback', async () => {
+  const controller = new AbortController()
+  const spawned = []
+  const child = fakeChild()
+  await assert.rejects(ensureServer({
+    env: { LOCALREEL_SERVER: 'fixture' },
+    appPath: '/fixture/app',
+    freePort: async () => 43001,
+    portBusy: async () => false,
+    signal: controller.signal,
+    spawnImpl: () => child,
+    onSpawn: process => {
+      spawned.push(process)
+      controller.abort()
+    },
+    fetchImpl: () => assert.fail('probe after quit'),
+  }), { name: 'AbortError' })
+  assert.deepEqual(spawned, [child])
+  assert.equal(await stopServer(child), true)
+})
+
 function fakeFetch(responses) {
   let index = 0
   return async () => {
