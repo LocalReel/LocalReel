@@ -15,7 +15,7 @@ buildable, testable and releasable. See [docs/architecture.md](docs/architecture
 
 ## Two editions, one server
 
-The [Windows desktop preview](https://github.com/LocalReel/LocalReel/releases/tag/v0.5.30-preview.1) opens a local library in its own window. The offline Setup includes the desktop app, its own Core and FFmpeg. Use a clean Windows account for evaluation. Migration from existing MSI or EXE installs is pending verification.
+The [Windows desktop preview](https://github.com/LocalReel/LocalReel/releases/tag/v0.5.31-preview.1) opens a local library in its own window. The offline Setup includes the desktop app, its own Core and FFmpeg. Use a clean Windows account for evaluation. Migration from existing MSI or EXE installs is pending verification.
 
 The independent server runs separately and serves the web UI to browsers and connected devices. Its Windows download is a portable ZIP. The desktop installer leaves independent servers in place.
 
