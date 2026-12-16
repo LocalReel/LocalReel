@@ -32,7 +32,11 @@ function Invoke-Package($File, $Options, $Case, [switch]$Reject) {
     Write-Host "Testing $Case"
     $process = Start-Process -FilePath $File -ArgumentList $Options -WindowStyle Hidden -Wait -PassThru
     if (($process.ExitCode -eq 0) -eq $Reject.IsPresent) {
-        if (Test-Path "$work\$Case.log") { Get-Content "$work\$Case.log" -Tail 35 }
+        if (Test-Path "$work\$Case.log") {
+            Select-String -LiteralPath "$work\$Case.log" -Pattern 'Return value 3|Error \d+|^Product:|exception|failure' -Context 5,1 |
+                Select-Object -First 8 | ForEach-Object { Write-Host $_.ToString() }
+            Get-Content "$work\$Case.log" -Tail 8
+        }
         throw "$Case returned $($process.ExitCode)"
     }
 }
@@ -83,10 +87,10 @@ Invoke-DesktopSetup $setup 'refuse-legacy-exe' -Reject
 Invoke-Package $old @('/S','/uninstall',"/D=`"$root`"") 'remove-legacy-exe'
 if (Test-Path $legacyEntry) { throw 'Legacy registration still present' }
 Assert-Preserved
-Invoke-Package msiexec.exe @('/i',"`"$msi`"",'/qn','/norestart',"/l*v `"$work\legacy-msi.log`"") 'legacy-msi'
+Invoke-Package msiexec.exe @('/i',"`"$msi`"",'/qn','/norestart',"SystemDrive=$env:SystemDrive","INSTALLFOLDER=`"$root`"","/l*v `"$work\legacy-msi.log`"") 'legacy-msi'
 if (!(Test-Path "$root\localreel.exe")) { throw 'MSI did not install in the expected directory' }
 Invoke-DesktopSetup $setup 'refuse-legacy-msi' -Reject
-Invoke-Package msiexec.exe @('/x',"`"$msi`"",'/qn','/norestart',"/l*v `"$work\remove-msi.log`"") 'remove-msi'
+Invoke-Package msiexec.exe @('/x',"`"$msi`"",'/qn','/norestart',"SystemDrive=$env:SystemDrive","/l*v `"$work\remove-msi.log`"") 'remove-msi'
 Assert-Preserved
 if (Test-Path $root) {
     if (Get-ChildItem -LiteralPath $root -Force) {
