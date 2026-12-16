@@ -1,0 +1,38 @@
+name: Windows installer validation
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Release workflow run containing the Windows artifact
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require a trusted release build from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        shell: pwsh
+        run: |
+          if ($env:RUN_ID -notmatch '^[0-9]+$') { throw 'Invalid run id' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" | ConvertFrom-Json
+          if ($run.path -ne '.github/workflows/release.yml' -or $run.event -ne 'workflow_dispatch' -or
+              $run.head_branch -ne 'main' -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) {
+            throw 'Only manual release builds from main are supported'
+          }
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: windows
+          path: dist
+      - shell: pwsh
+        run: ./scripts/test-windows-migration.ps1 -Version (Get-Content components.json -Raw | ConvertFrom-Json).version

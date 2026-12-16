@@ -14,7 +14,7 @@ $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'LocalRe
 foreach ($path in $root,$data,$config,$entry,$legacyEntry,$menu,$desktop,'HKCU:\Software\LocalReel') {
     if (Test-Path -LiteralPath $path) { throw "Refusing a non-clean runner: $path" }
 }
-if (Get-ChildItem $registry | Where-Object { $_.GetValue('DisplayName') -like 'LocalReel*' }) {
+if ((Test-Path -LiteralPath $registry) -and (Get-ChildItem $registry | Where-Object { $_.GetValue('DisplayName') -like 'LocalReel*' })) {
     throw 'Existing LocalReel registration'
 }
 $work = Join-Path $env:RUNNER_TEMP ("lr-" + [guid]::NewGuid().ToString('N'))
