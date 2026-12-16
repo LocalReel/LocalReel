@@ -20,6 +20,10 @@ on:
         description: Also build and push the multi-arch container image
         type: boolean
         default: false
+      windows_only:
+        description: Test only the Windows packages on a branch
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -185,7 +189,7 @@ jobs:
         run: |
           choco install ffmpeg -y --no-progress
           if ($LASTEXITCODE) { throw 'FFmpeg installation failed' }
-          $bin = Get-ChildItem "$env:ChocolateyInstall\lib\ffmpeg*" -Filter ffmpeg.exe -Recurse -File |
+          $bin = Get-ChildItem -LiteralPath "$env:ChocolateyInstall\lib\ffmpeg\tools" -Filter ffmpeg.exe -Recurse -File |
             Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName 'ffprobe.exe') } |
             Select-Object -First 1
           if (!$bin) { throw 'No FFmpeg and FFprobe pair found' }
@@ -240,7 +244,27 @@ jobs:
             product/dist/release-manifest.json
           if-no-files-found: error
 
+  windows-install:
+    name: Windows migration and registration
+    needs: [version, windows]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: Exercise released installers on a disposable host
+        shell: pwsh
+        run: ./scripts/test-windows-migration.ps1 -Version '${{ needs.version.outputs.version }}'
+
   linux:
+    if: startsWith(github.ref, 'refs/tags/v') || !inputs.windows_only
     name: linux
     needs: version
     timeout-minutes: 45
@@ -332,6 +356,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: startsWith(github.ref, 'refs/tags/v') || !inputs.windows_only
     name: macos
     needs: version
     timeout-minutes: 45
@@ -449,6 +474,7 @@ jobs:
           if-no-files-found: error
 
   spk:
+    if: startsWith(github.ref, 'refs/tags/v') || !inputs.windows_only
     name: synology package (experimental)
     needs: version
     timeout-minutes: 30
@@ -518,6 +544,7 @@ jobs:
   # anonymous requests. The publishing path below is separate so a push to main
   # does not touch the registry.
   docker:
+    if: startsWith(github.ref, 'refs/tags/v') || !inputs.windows_only
     name: docker (smoke)
     needs: version
     runs-on: ubuntu-latest
@@ -571,7 +598,7 @@ jobs:
   # minutes. The legs push per-architecture tags; docker-manifest merges them.
   docker-publish:
     name: docker push (${{ matrix.arch }})
-    needs: [version, docker, desktop-tests, windows, linux, macos, spk]
+    needs: [version, docker, desktop-tests, windows-install, linux, macos, spk]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     strategy:
       fail-fast: false
@@ -653,7 +680,7 @@ jobs:
 
   release:
     name: publish
-    needs: [version, windows, linux, macos, spk, docker, docker-manifest, desktop-tests]
+    needs: [version, windows, windows-install, linux, macos, spk, docker, docker-manifest, desktop-tests]
     if: startsWith(github.ref, 'refs/tags/v')
     timeout-minutes: 15
     runs-on: ubuntu-latest

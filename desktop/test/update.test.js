@@ -124,12 +124,14 @@ function manifest(overrides = {}) {
 }
 
 function interruptedResponse(etag = '"release-1"', split = Math.floor(SETUP_BYTES.length / 2)) {
+  let delivered = false
   const stream = new ReadableStream({
-    start(controller) {
+    pull(controller) {
+      if (delivered) return controller.error(new Error('network dropped'))
+      delivered = true
       controller.enqueue(new Uint8Array(SETUP_BYTES.subarray(0, split)))
-      setTimeout(() => controller.error(new Error('network dropped')), 5)
     },
-  })
+  }, { highWaterMark: 0 })
   return new Response(stream, {
     status: 200,
     headers: etag ? { etag } : {},
