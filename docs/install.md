@@ -45,7 +45,7 @@ Adding `ffmpeg.exe` next to `ffprobe.exe` later needs no reconfiguration.
 
 Upstream ships one archive, so `-Profile probe` does not shrink the download — it shrinks what is installed and removes the encoder dependency.
 
-## Option A - the Windows desktop preview
+## Option A - Windows desktop
 
 The desktop application is a single offline, per-user Inno Setup installer. It
 needs no administrator, no browser download and no network access to install.
@@ -68,11 +68,47 @@ Unattended install:
 
 Uninstalling from **Apps & Features** or Start Menu removes the program, its
 shortcuts and its registration and **always keeps your personal data**.
-Test the preview in a clean account or virtual machine. Migration from earlier installations is still being verified.
 
-Old `localreel-<version>-x64.msi` / `-setup.exe` packages are historical
-migration inputs only (see the handoff notes for M01/M04/M06). New downloads
-must not use them.
+### Moving from an older Windows installation
+
+For the 0.5.30 and 0.5.31 desktop previews, close all windows and run the new
+Setup in the original installation directory. You can also use Settings → Updates.
+Reopen LocalReel from the Start Menu when the silent update finishes.
+
+For a legacy MSI or `*-setup.exe`, follow these steps.
+
+1. Export your library under Admin → Backup and recovery. Record custom media,
+   configuration and data paths. Stop the old app and any service using the same
+   database. Copy the entire closed data directory (normally
+   `%LOCALAPPDATA%\LocalReel`) and any separate `%APPDATA%\LocalReel\localreel.toml`
+   to private backup storage. Retain all database sidecar files in that copy.
+2. Uninstall the old program in Windows Settings. Leave **Remove data** unchecked.
+   Install the new Setup into an empty folder. If old files remain, select another
+   folder and keep the old files until you have verified your library.
+3. Reuse the original data and configuration paths. Check the folders, watch
+   history and playback position before making further changes. A standalone
+   server running at the same time must use its own database and port.
+
+### Full local backup and restore
+
+Exit LocalReel before running these commands in PowerShell. Choose new, private
+destination paths on a drive with room for the database and a verification copy.
+The tool includes the SQLite library, local configuration, verification key,
+and the `extensions`, `plugins` and `workspaces` folders under the data root.
+It skips generated caches and source media. Back up external paths separately.
+Only restore a backup you trust. It may contain credentials and plugin code.
+
+```powershell
+$tool = "$env:LOCALAPPDATA\Programs\LocalReel\maintenance\desktop-backup.ps1"
+& $tool -Mode Backup -Source "$env:LOCALAPPDATA\LocalReel" -Destination "D:\LR-backup"
+& $tool -Mode Restore -Source "D:\LR-backup" -Destination "D:\LR-restored"
+```
+
+For a separate configuration file, add `-Config "$env:APPDATA\LocalReel\localreel.toml"`
+to the backup command. Restore always creates a new directory. To check it,
+set `LOCALREEL_DATA_DIR` to that directory and `LOCALREEL_CONFIG` to its
+restored `localreel.toml` if present, then launch LocalReel from that shell.
+Keep your current library until you have compared both copies.
 
 ## Option B - independent Windows server zip
 
@@ -89,9 +125,9 @@ the desktop portable edition.
 ## First run
 
 1. Start LocalReel from the Start Menu, the desktop shortcut, or tick **Launch
-   LocalReel** on the last wizard page. The app starts with a **tray icon**, the
-   browser follows at <http://127.0.0.1:3001>, and the console window hides
-   itself. Right-click the tray icon to **open the UI** or **quit**.
+   LocalReel** on the last wizard page. The desktop app opens its own window.
+   Closing the last window stops its local Core. A separately started server
+   continues to run.
 2. There is no sign-in to get past: the app opens into your library. Accounts
    are optional — turn them on under Admin → Settings → Sign-in if more than one
    person uses the machine, or before enabling LAN access.

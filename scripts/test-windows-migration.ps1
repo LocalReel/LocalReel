@@ -102,6 +102,19 @@ if (Test-Path $root) {
 }
 Invoke-DesktopSetup $setup 'fresh'
 Assert-Installed $Version
+$backupTool = "$root\maintenance\desktop-backup.ps1"
+if (Test-Path -LiteralPath $backupTool) {
+    New-Item -ItemType Directory -Path "$data\extensions\test" -Force | Out-Null
+    Set-Content "$data\extensions\test\settings.json" '{"enabled":false}' -Encoding utf8
+    & $backupTool -Mode Backup -Source $data -Destination "$work\backup" -Config "$config\localreel.toml"
+    & $backupTool -Mode Restore -Source "$work\backup" -Destination "$work\restored"
+    python -c "import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); assert db.execute('SELECT * FROM progress').fetchall()==[(123,42)]" "$work\restored\localreel.db"
+    if ($LASTEXITCODE) { throw 'Restored progress differs' }
+    if ((Get-FileHash "$work\restored\localreel.toml").Hash -ne (Get-FileHash "$config\localreel.toml").Hash -or
+        (Get-FileHash "$work\restored\extensions\test\settings.json").Hash -ne (Get-FileHash "$data\extensions\test\settings.json").Hash) {
+        throw 'Configuration or workspace differs'
+    }
+} elseif ($env:GITHUB_REF_TYPE -eq 'tag') { throw 'Missing backup tool in the release installer' }
 Invoke-DesktopSetup $setup 'repair'
 Assert-Installed $Version
 Invoke-DesktopSetup "$root\unins000.exe" 'remove'

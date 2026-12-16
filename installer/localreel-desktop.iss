@@ -97,6 +97,9 @@ Source: "{#StageDir}\maintenance\payload\release.json"; Flags: dontcopy
 Source: "{#StageDir}\maintenance\payload\*"; DestDir: "{tmp}\package"; Flags: ignoreversion recursesubdirs createallsubdirs deleteafterinstall
 Source: "{#StageDir}\LocalReel.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\maintenance\localreel-maintenance.exe"; DestDir: "{app}\maintenance"; Flags: ignoreversion
+#ifndef FixtureRoot
+Source: "..\scripts\desktop-backup.ps1"; DestDir: "{app}\maintenance"; Flags: ignoreversion
+#endif
 Source: "{#LicenseFile}"; DestDir: "{app}\maintenance"; DestName: "LICENSE.rtf"; Flags: ignoreversion; AfterInstall: ApplyRelease
 
 #ifndef FixtureRoot
