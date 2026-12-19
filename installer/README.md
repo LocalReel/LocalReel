@@ -12,6 +12,26 @@ maintenance component and one release payload (`desktop\LocalReel.exe`,
 `desktop\resources\server\localreel.exe`, FFmpeg and licences). The installer
 itself performs no network access and the desktop shortcut is opt-in.
 
+On a fresh installation, choose the program folder, then optionally select
+private parent folders for library data, thumbnails and transcodes. Setup
+previews the resulting locations before installation. Empty fields use the
+platform default for data and follow the data folder for caches. The first
+desktop launch creates the new subfolders. Existing libraries and manually
+configured installations keep their paths.
+
+When Setup detects the current user's registered installation, it shows the
+installed version and folder. A newer Setup upgrades that installation in
+place. The same version offers repair. Older versions are refused.
+
+In **Settings → Storage & cache**, administrators using the managed Windows
+desktop can change these three locations or undo a pending change. On the
+next launch the desktop copies files, snapshots SQLite and checks the paths
+reported by Core. Choose a private disk with enough space for the copy.
+Original files remain available. Logs and updater state stay in the original
+platform folder. The desktop saves its path choices in
+`%APPDATA%\LocalReel\storage-v1.json`. Independent servers keep their own
+configuration.
+
 The independent Windows server deployment is a separate portable zip produced
 by `scripts/compose.ps1`; it does not carry the Electron desktop.
 

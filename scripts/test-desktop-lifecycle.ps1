@@ -70,7 +70,19 @@ $uninstall = "$root\unins000.exe"
 Set-Content "$dir\media\original.mp4" 'original' -Encoding utf8
 Set-Content "$dir\data\library.db" 'database' -Encoding utf8
 $before = (Get-FileHash "$dir\media\original.mp4","$dir\data\library.db").Hash -join ','
-Invoke-Fixture $a fresh $true
+$storage = "$root-profile\storage-v1.json"
+$parent = "$dir\个人 文件"
+New-Item -ItemType Directory -Path $parent | Out-Null
+Invoke-Fixture $a updateWithoutInstall $false '/LRUPDATE=1'
+New-Item -ItemType Directory -Path "$dir\data\LocalReel-Thumbnails" | Out-Null
+Invoke-Fixture $a refuseOccupiedCache $false "/LRthumbnails=`"$dir\data`""
+Assert-Result (!(Test-Path -LiteralPath $storage)) 'failed setup writes no storage choices'
+Invoke-Fixture $a fresh $true "/LRdata=`"$parent`" /LRthumbnails=`"$parent`" /LRtranscodes=`"$parent`""
+$locations = Get-Content -LiteralPath $storage -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-Result ($locations.initial -and $locations.pending.data -eq "$parent\LocalReel-Data" -and
+    $locations.pending.thumbnails -eq "$parent\LocalReel-Thumbnails" -and
+    $locations.pending.transcodes -eq "$parent\LocalReel-Transcodes") 'first install storage choices'
+$storageHash = (Get-FileHash -LiteralPath $storage).Hash
 Assert-Version '1.0.0'
 $shell = New-Object -ComObject WScript.Shell
 $legacy = $shell.CreateShortcut("$root\legacy.lnk")
@@ -88,6 +100,8 @@ try {
     Assert-Version '1.0.0'
 } finally { $held.Dispose() }
 Invoke-Fixture $b upgrade $true '/LRUPDATE=1'
+Assert-Result ([bool](Select-String -LiteralPath "$dir\upgrade.log" -SimpleMatch 'Existing installation detected')) 'upgrade detected the existing root'
+Assert-Result ((Get-FileHash -LiteralPath $storage).Hash -eq $storageHash) 'repair and upgrade preserve storage choices'
 Assert-Version '1.1.0'
 Assert-Result (!(Test-Path "$root\legacy.lnk")) 'obsolete link removed'
 $link = $shell.CreateShortcut("$root\fixture-menu.lnk")
@@ -99,6 +113,7 @@ Assert-Version '1.1.0'
 Invoke-Fixture $uninstall refusePurge $false '/REMOVE_DATA=1'
 Assert-Version '1.1.0'
 Invoke-Fixture $uninstall uninstall $true
+Assert-Result ((Get-FileHash -LiteralPath $storage).Hash -eq $storageHash) 'storage choices survive uninstall'
 Assert-Result (!(Test-Path "$root\LocalReel.exe") -and !(Test-Path "$root\state\active.json")) 'registration-free removal'
 Invoke-Fixture $b reinstall $true
 Assert-Version '1.1.0'
@@ -110,3 +125,11 @@ Invoke-Fixture $b unknownRoot $false
 Assert-Result (!(Test-Path "$root\state\desktop.lock")) 'refused unknown root before creating a desktop lock'
 Assert-Result ((Get-Content "$root\unknown.txt" -Raw).Trim() -eq 'keep me') 'refusal preserved unknown file'
 Assert-Result (((Get-FileHash "$dir\media\original.mp4","$dir\data\library.db").Hash -join ',') -eq $before) 'media and library unchanged'
+
+# A separate fresh installation with no custom locations keeps the defaults.
+$defaultRoot = Join-Path $dir 'defaults'
+& $compiler /Q "/DMyAppVersion=1.0.0" "/DStageDir=$dir\1.0.0" "/DOutputDir=$dir" "/DFixtureRoot=$defaultRoot" $installer
+if ($LASTEXITCODE) { throw 'ISCC failed' }
+Invoke-Fixture $a defaults $true
+Assert-Result (!(Test-Path -LiteralPath "$defaultRoot-profile\storage-v1.json")) 'default locations require no override'
+Invoke-Fixture "$defaultRoot\unins000.exe" removeDefaults $true

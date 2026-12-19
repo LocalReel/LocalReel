@@ -71,10 +71,9 @@ that the colour the frame is painted with is the colour `tokens.css` declares.
 
 ## The boot window
 
-`src/boot/` is a `file://` page shown between the click and the first answer
-from the server: it reports whether the shell is looking for a running server,
-starting one, or connecting, and turns into a failure screen — reason, details,
-"try again", "open the log folder", "quit" — instead of a native error box.
+Core starts in the background. A successful launch opens only the main window.
+If startup fails, the local `src/boot/` page shows the reason and offers retry,
+log folder and quit actions. It also reports progress during a retry.
 
 `src/preload.js` is its only channel: `onStatus`, `onFailure`, `onTheme`,
 `retry`, `openLogs`, `quit`, `setTheme`, `platform`, exposed as `localreel`.

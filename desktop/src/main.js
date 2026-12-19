@@ -14,16 +14,14 @@
  *    server shuts itself down for that (see the update runtime in core); the
  *    shell simply follows it out instead of lingering on a dead page.
  *
- * The fourth rule is about the first second: a window that shows nothing while
- * the server is probed and started looks broken. A boot window is put on screen
- * first, reports what it is doing, and is replaced by the app when the server
- * answers.
+ * Start Core in the background. Only a failed launch needs a local window.
  */
 
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { interfaceStore } = require('./interface-store')
+const { desktopStorage } = require('./storage')
 const { resolveAppTarget } = require('./window-target')
 const { writeFile } = require('node:fs/promises')
 
@@ -39,6 +37,9 @@ let bootWindow = null
 let appWindow = null
 const appWindows = new Set()
 let booting = false
+let storage = null
+let storageDialog = false
+let corePaths = null
 let appOrigin = null
 let updateService = null
 let updateCheckTimer = null
@@ -62,15 +63,17 @@ function send(channel, payload) {
   if (bootWindow && !bootWindow.isDestroyed()) bootWindow.webContents.send(channel, payload)
 }
 
-function createBootWindow() {
+function showFailure(failure) {
+  if (shutdown.signal.aborted) return
+  if (bootWindow && !bootWindow.isDestroyed()) {
+    send('localreel:boot-failure', failure)
+    return
+  }
   const window = new BrowserWindow({
     width: 520,
-    height: 300,
-    // Not resizable: it exists for a second, and a resizable frame would let
-    // someone drag a window that is about to be replaced.
-    resizable: false,
-    maximizable: false,
-    minimizable: true,
+    height: 420,
+    minWidth: 380,
+    minHeight: 300,
     show: false,
     frame: true,
     backgroundColor: palette().background,
@@ -83,7 +86,12 @@ function createBootWindow() {
     },
   })
 
-  window.once('ready-to-show', () => window.show())
+  bootWindow = window
+  window.removeMenu()
+  window.webContents.once('did-finish-load', () => {
+    send('localreel:boot-failure', failure)
+    window.show()
+  })
   window.on('closed', () => {
     bootWindow = null
   })
@@ -93,7 +101,6 @@ function createBootWindow() {
   window.webContents.on('will-navigate', event => event.preventDefault())
 
   void window.loadFile(path.join(__dirname, 'boot', 'boot.html'))
-  return window
 }
 
 function createWindow(url) {
@@ -168,7 +175,7 @@ function overlayFor(colors) {
   }
 }
 
-/** Ask the server to stop, then replace the boot window with the app. */
+/** A retry may still own the child from the failed attempt. */
 async function start() {
   if (booting || shutdown.signal.aborted) return
   booting = true
@@ -180,7 +187,9 @@ async function start() {
       if (!await stopServer(serverChild)) throw new Error('Previous Core is still stopping. Retry shortly.')
       serverChild = null
     }
+    const env = storage ? await storage.prepare() : process.env
     result = await ensureServer({
+      env,
       signal: shutdown.signal,
       onSpawn: child => { serverChild = child },
       appPath: app.getAppPath(),
@@ -188,11 +197,26 @@ async function start() {
       log,
       onPhase: phase => send('localreel:boot-status', { phase }),
     })
+    if (result.health) {
+      corePaths = result.identity?.storage
+      storage?.confirm(corePaths)
+    } else {
+      storage?.rollback()
+    }
   } catch (error) {
     booting = false
-    send('localreel:boot-failure', {
-      message: String(error?.message ?? error),
-      detail: null,
+    const moving = storage?.hasPending()
+    try {
+      storage?.rollback()
+    } catch (writeError) {
+      log(String(writeError))
+    }
+    showFailure({
+      message: moving ? (app.getLocale().startsWith('zh')
+        ? '目录切换失败，原文件已保留。请重试并检查存储设置。'
+        : 'Could not change storage. Original files were kept. Retry and check storage settings.')
+        : String(error?.message ?? error),
+      detail: moving ? String(error) : null,
     })
     return
   }
@@ -201,7 +225,7 @@ async function start() {
   booting = false
 
   if (!result.health) {
-    send('localreel:boot-failure', {
+    showFailure({
       message:
         `No server answered at ${result.url}. Start LocalReel once from the Start menu, ` +
         'or set LOCALREEL_SERVER to a server binary.',
@@ -250,7 +274,8 @@ async function start() {
 }
 
 function wireIpc() {
-  ipcMain.on('localreel:boot-retry', () => {
+  ipcMain.on('localreel:boot-retry', event => {
+    if (event.sender !== bootWindow?.webContents) return
     log('retry requested from the boot window')
     void start()
   })
@@ -336,12 +361,45 @@ function wireIpc() {
     return result.canceled ? [] : result.filePaths
   })
 
-  ipcMain.handle('localreel:app-paths', event => {
-    if (!trustedSender(event)) return null
+  function appPaths() {
     return {
       installRoot: resolveInstallRoot(process.env, app),
-      dataRoot: resolveDataRoot(process.env, app),
+      dataRoot: corePaths?.data ?? resolveDataRoot(process.env, app),
       programDir: path.dirname(app.getPath('exe')),
+      pending: storage?.choices() ?? null,
+    }
+  }
+  ipcMain.handle('localreel:app-paths', event => trustedSender(event) ? appPaths() : null)
+  ipcMain.handle('localreel:change-storage', async (event, key, cancel) => {
+    if (!trustedSender(event) || !storage || storageDialog) return null
+    storageDialog = true
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const zh = app.getLocale().startsWith('zh')
+    try {
+      await storage.choose(key, cancel === true, async () => {
+        const choice = await dialog.showOpenDialog(owner, {
+          title: zh ? '选择存放位置' : 'Choose a storage location',
+          properties: ['openDirectory', 'createDirectory'],
+        })
+        return choice.canceled ? null : choice.filePaths[0]
+      }, async target => {
+        const result = await dialog.showMessageBox(owner, {
+          type: 'question',
+          buttons: zh ? ['确认更改', '取消'] : ['Change location', 'Cancel'],
+          defaultId: 1, cancelId: 1,
+          message: zh ? '下次启动时复制到新目录？' : 'Copy to a new folder on next launch?',
+          detail: [corePaths[key], '→ ' + target, zh
+            ? '原文件会保留。请使用私有目录并确保空间充足。'
+            : 'Original files will be kept. Choose a private folder with enough free space.'].join('\n'),
+        })
+        return result.response === 0
+      })
+      return appPaths()
+    } catch (error) {
+      log(String(error))
+      return null
+    } finally {
+      storageDialog = false
     }
   })
 
@@ -466,6 +524,13 @@ if (!app.requestSingleInstanceLock()) {
     }
     // Follow the desktop's theme until the page tells us otherwise.
     nativeTheme.themeSource = 'system'
+    if (process.platform === 'win32') {
+      storage = desktopStorage({
+        profile: path.join(process.env.APPDATA || app.getPath('appData'), 'LocalReel'),
+        base: resolveDataRoot(process.env, app),
+        install: resolveInstallRoot(process.env, app), env: process.env,
+      })
+    }
     if (process.platform === 'win32' && process.arch === 'x64') updateService = createUpdateService(app)
     updateService?.onChange(state => {
       for (const window of appWindows) {
@@ -474,7 +539,6 @@ if (!app.requestSingleInstanceLock()) {
     })
     if (updateService) scheduleUpdateChecks()
     wireIpc()
-    bootWindow = createBootWindow()
     void start()
   })
 

@@ -20,7 +20,7 @@ body {
 
 body {
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: var(--space-6);
   background:
     radial-gradient(120% 90% at 50% -20%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 60%),
@@ -28,8 +28,7 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: var(--text-base);
-  /* The frame is not a page: it must not scroll or show a caret. */
-  overflow: hidden;
+  overflow: auto;
   user-select: none;
   cursor: default;
 }

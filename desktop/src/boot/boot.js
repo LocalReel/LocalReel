@@ -55,6 +55,9 @@ const api = window.localreel
 
 if (api) {
   api.onStatus(payload => {
+    document.documentElement.dataset.state = 'booting'
+    bootingView.hidden = false
+    failedView.hidden = true
     const phase = payload?.phase
     if (phase === 'probing') statusLine.textContent = t('probing')
     else if (phase === 'connecting') statusLine.textContent = t('connecting')
@@ -67,8 +70,8 @@ if (api) {
     bootingView.hidden = true
     failedView.hidden = false
     failureBody.textContent = payload.message ?? ''
+    diagnostics.hidden = !payload.detail
     if (payload.detail) {
-      diagnostics.hidden = false
       diagnosticsBody.textContent = payload.detail
     }
   })
