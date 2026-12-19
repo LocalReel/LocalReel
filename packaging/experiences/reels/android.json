@@ -1,0 +1,27 @@
+{
+  "schema": "localreel.experience/v1",
+  "id": "localreel.reels.android",
+  "api": 1,
+  "tabs": [
+    {
+      "key": "library",
+      "page": "library",
+      "label": {
+        "en": "Library",
+        "zh": "媒体库"
+      },
+      "icon": "library",
+      "order": 10
+    },
+    {
+      "key": "profile",
+      "page": "settings",
+      "label": {
+        "en": "Settings",
+        "zh": "设置"
+      },
+      "icon": "settings",
+      "order": 30
+    }
+  ]
+}

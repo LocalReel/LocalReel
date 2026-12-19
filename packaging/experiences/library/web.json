@@ -1,0 +1,12 @@
+{
+  "id": "localreel.library.web",
+  "routes": [
+    "home",
+    "library",
+    "show",
+    "watch",
+    "reels",
+    "settings"
+  ],
+  "start": "library"
+}

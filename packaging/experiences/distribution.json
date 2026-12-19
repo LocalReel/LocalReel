@@ -1,0 +1,46 @@
+{
+  "version": "0.1.0",
+  "publisher": "localreel",
+  "packages": [
+    {
+      "id": "localreel.standard",
+      "slot": "main",
+      "preinstall": true,
+      "name": {
+        "en": "Standard",
+        "zh": "标准布局"
+      },
+      "sha256": "169fb252662093b12ba6d30b46fc372fd98abbf35456db55d37ab3eb8cefd5d4"
+    },
+    {
+      "id": "localreel.library",
+      "slot": "main",
+      "preinstall": false,
+      "name": {
+        "en": "Library first",
+        "zh": "媒体库优先"
+      },
+      "sha256": "83f017814a37d14e85aa489a5fd0c7d336b9feda0890542abe3c372a2706bacc"
+    },
+    {
+      "id": "localreel.reels",
+      "slot": "main",
+      "preinstall": false,
+      "name": {
+        "en": "Reels first",
+        "zh": "短片优先"
+      },
+      "sha256": "c65b5761a6c52096eba296a15fa2639a358f833b22f9f76bc454a987a5fbd697"
+    },
+    {
+      "id": "localreel.extensions",
+      "slot": "extensions",
+      "preinstall": true,
+      "name": {
+        "en": "Extension center",
+        "zh": "扩展中心"
+      },
+      "sha256": "be19164cb148d5d778dbd35a7c999c6128033a93c639fb33d667b7dc45d44817"
+    }
+  ]
+}

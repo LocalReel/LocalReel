@@ -1,0 +1,17 @@
+{
+  "schema": "localreel.experience/v1",
+  "id": "localreel.extensions.android",
+  "api": 1,
+  "tabs": [
+    {
+      "key": "extensions",
+      "page": "extensions",
+      "label": {
+        "en": "Extensions",
+        "zh": "扩展"
+      },
+      "icon": "menu",
+      "order": 20
+    }
+  ]
+}

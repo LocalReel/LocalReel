@@ -23,6 +23,7 @@
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
+const { interfaceStore } = require('./interface-store')
 const { resolveAppTarget } = require('./window-target')
 const { writeFile } = require('node:fs/promises')
 
@@ -210,11 +211,8 @@ async function start() {
   }
 
   log(`server ${result.health.version} is ${result.health.status} at ${result.url}`)
-  // The desktop edition is the administrator's window: it opens the console,
-  // where sources, accounts, plugins, jobs and settings live. The console's
-  // rail still reaches the consumer surfaces (Library and Reels), so an
-  // administrator can watch from the same window without a second app.
-  appWindow = createWindow(startUrl(result.url))
+  // The recovery entry bypasses the selected interface on this launch only.
+  appWindow = createWindow(startUrl(result.url, process.argv))
 
   if (bootWindow && !bootWindow.isDestroyed()) {
     bootWindow.close()
@@ -287,6 +285,29 @@ function wireIpc() {
       return false
     }
   }
+
+  const interfaces = interfaceStore(app.getPath('userData'))
+  ipcMain.handle('localreel:interface-read', event => {
+    if (!trustedSender(event)) throw new Error('Unavailable')
+    return interfaces.read()
+  })
+  ipcMain.handle('localreel:interface-save', (event, expected, value) => {
+    if (!trustedSender(event) || !interfaces.save(expected, value)) return false
+    for (const other of appWindows) {
+      if (!other.isDestroyed() && other.webContents !== event.sender) {
+        other.webContents.send('localreel:interface-change')
+      }
+    }
+    return true
+  })
+  ipcMain.handle('localreel:workspace-read', event => {
+    if (!trustedSender(event)) throw new Error('Unavailable')
+    return interfaces.workspaceRead()
+  })
+  ipcMain.handle('localreel:workspace-save', (event, value) => {
+    if (!trustedSender(event)) return false
+    return interfaces.workspaceSave(value)
+  })
 
   ipcMain.handle('localreel:pick-folder', async event => {
     if (!trustedSender(event)) return null

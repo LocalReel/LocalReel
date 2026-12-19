@@ -1,0 +1,7 @@
+{
+  "id": "localreel.extensions.web",
+  "routes": [
+    "plugins",
+    "plugin"
+  ]
+}

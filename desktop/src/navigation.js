@@ -24,9 +24,9 @@ function isSameOrigin(target, base) {
  * console. The first open shows the local onboarding on the consumer home;
  * management remains a secondary destination inside settings.
  */
-function startUrl(baseUrl) {
+function startUrl(baseUrl, args = []) {
   const trimmed = String(baseUrl).replace(/\/+$/, '')
-  return `${trimmed}/`
+  return args.includes('--recover-ui') ? `${trimmed}/?recover-ui=1` : `${trimmed}/`
 }
 
 /**

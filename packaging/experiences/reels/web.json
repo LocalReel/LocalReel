@@ -1,0 +1,10 @@
+{
+  "id": "localreel.reels.web",
+  "routes": [
+    "reels",
+    "show",
+    "watch",
+    "settings"
+  ],
+  "start": "reels"
+}

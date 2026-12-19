@@ -104,6 +104,17 @@ if (isTrustedAppPage()) {
   })
 
   contextBridge.exposeInMainWorld('localreelDesktop', {
+    interfaceStore: {
+      read: () => ipcRenderer.invoke('localreel:interface-read'),
+      save: (expected, value) => ipcRenderer.invoke('localreel:interface-save', expected, value),
+      workspaceRead: () => ipcRenderer.invoke('localreel:workspace-read'),
+      workspaceSave: value => ipcRenderer.invoke('localreel:workspace-save', value),
+      onChange: callback => {
+        const listener = () => callback()
+        ipcRenderer.on('localreel:interface-change', listener)
+        return () => ipcRenderer.removeListener('localreel:interface-change', listener)
+      },
+    },
     /** Ask the OS for one folder; resolves to an absolute path or null. */
     pickFolder: () => ipcRenderer.invoke('localreel:pick-folder'),
     /** Ask the OS for local video files; resolves to absolute paths. */

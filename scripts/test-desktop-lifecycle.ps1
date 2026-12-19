@@ -1,5 +1,5 @@
 # Compile the real Inno callbacks against tiny disposable releases. This build
-# cannot register an application, create shortcuts or select a different root.
+# cannot register an application or create links outside the disposable root.
 param([string]$EvidenceDir)
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -21,6 +21,28 @@ function Assert-Result([bool]$Ok, [string]$Label) {
     if (!$Ok) { throw "FAIL $Label ($dir)" }
     "PASS $Label" | Tee-Object -FilePath $results -Append
 }
+function Assert-BrandIcon([string]$Exe) {
+    $icon = [IO.File]::ReadAllBytes("$repo\installer\localreel.ico")
+    $binary = [IO.File]::ReadAllBytes($Exe)
+    # A byte-for-byte comparison also catches a generic or outdated brand icon.
+    $count = [BitConverter]::ToUInt16($icon, 4)
+    Assert-Result ($count -gt 0) 'brand icon contains images'
+    for ($i = 0; $i -lt $count; $i++) {
+        $entry = 6 + 16 * $i
+        $size = [BitConverter]::ToInt32($icon, $entry + 8)
+        $offset = [BitConverter]::ToInt32($icon, $entry + 12)
+        $found = [LocalReelIconCheck]::Contains($binary, $icon, $offset, $size)
+        Assert-Result $found "launcher icon image $i"
+    }
+}
+Add-Type -TypeDefinition @"
+using System;
+public static class LocalReelIconCheck {
+    public static bool Contains(byte[] exe, byte[] icon, int offset, int size) {
+        return exe.AsSpan().IndexOf(icon.AsSpan(offset, size)) >= 0;
+    }
+}
+"@
 function Invoke-Fixture([string]$Exe, [string]$Label, [bool]$ExpectSuccess, [string]$Extra = '') {
     $argsLine = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$dir\$Label.log`" $Extra"
     $proc = Start-Process -FilePath $Exe -ArgumentList $argsLine -WindowStyle Hidden -PassThru -Wait
@@ -34,7 +56,7 @@ function Assert-Version([string]$Expected) {
 foreach ($v in '1.0.0','1.1.0') {
     $s = "$dir\$v"
     New-Item -ItemType Directory -Path "$s\source\desktop","$s\maintenance" -Force | Out-Null
-    Set-Content -LiteralPath "$s\source\desktop\LocalReel.exe" -Value $v -Encoding ascii
+    Set-Content -LiteralPath "$s\source\desktop\LocalReel.exe" -Value $v -Encoding utf8
     Copy-Item "$stage\LocalReel.exe" $s
     Copy-Item "$stage\maintenance\localreel-maintenance.exe" "$s\maintenance"
     & $helper pack --source "$s\source" --out "$s\maintenance\payload" --version $v --entry 'desktop/LocalReel.exe' | Out-Null
@@ -50,8 +72,15 @@ Set-Content "$dir\data\library.db" 'database' -Encoding utf8
 $before = (Get-FileHash "$dir\media\original.mp4","$dir\data\library.db").Hash -join ','
 Invoke-Fixture $a fresh $true
 Assert-Version '1.0.0'
+$shell = New-Object -ComObject WScript.Shell
+$legacy = $shell.CreateShortcut("$root\legacy.lnk")
+$legacy.TargetPath = "$root\custom.exe"
+$legacy.Save()
 Invoke-Fixture $a repair $true
 Assert-Version '1.0.0'
+Assert-Result (Test-Path "$root\legacy.lnk") 'custom shortcut retained'
+$legacy.TargetPath = "$root\desktop\LocalReel.exe"
+$legacy.Save()
 $held = [IO.File]::Open("$root\state\desktop.lock",'OpenOrCreate','ReadWrite','ReadWrite')
 try {
     Invoke-Fixture $b busy $false
@@ -60,6 +89,11 @@ try {
 } finally { $held.Dispose() }
 Invoke-Fixture $b upgrade $true '/LRUPDATE=1'
 Assert-Version '1.1.0'
+Assert-Result (!(Test-Path "$root\legacy.lnk")) 'obsolete link removed'
+$link = $shell.CreateShortcut("$root\fixture-menu.lnk")
+Assert-Result ($link.TargetPath -eq "$root\LocalReel.exe" -and $link.IconLocation -eq "$root\LocalReel.exe,0") 'stable shortcut icon'
+Assert-Result ((Get-Item "$root\LocalReel.exe").VersionInfo.ProductName -eq 'LocalReel') 'launcher product resources'
+Assert-BrandIcon "$root\LocalReel.exe"
 Invoke-Fixture $a downgrade $false
 Assert-Version '1.1.0'
 Invoke-Fixture $uninstall refusePurge $false '/REMOVE_DATA=1'

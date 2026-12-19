@@ -14,8 +14,47 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { test } = require('node:test')
 
-const { logsDirectory } = require('../src/navigation')
+const { logsDirectory, startUrl } = require('../src/navigation')
+
+test('recovery is explicit and stays on the server origin', () => {
+  const base = 'http://127.0.0.1:33771'
+  assert.equal(startUrl(base, ['--recover-ui']), base + '/?recover-ui=1')
+  assert.equal(startUrl(base + '/', ['--recover-ui']), base + '/?recover-ui=1')
+  assert.equal(startUrl(base, ['--recover-ui=https://example.com']), base + '/')
+  assert.equal(startUrl(base), base + '/')
+})
 const design = require('../src/design/tokens.cjs')
+const { interfaceStore } = require('../src/interface-store')
+
+test('desktop choices survive port changes and stale windows cannot undo a removal', t => {
+  const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'localreel-ui-'))
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }))
+  const first = interfaceStore(profile)
+  const removed = JSON.stringify({ version: 1, main: null, extensions: null })
+  assert.equal(first.read(), null)
+  assert.equal(first.save(null, removed), true)
+  const second = interfaceStore(profile)
+  assert.equal(second.read(), removed)
+  const other = JSON.stringify({ version: 1, main: 'a'.repeat(64), extensions: null })
+  assert.equal(second.save(null, other), false)
+  assert.equal(second.save(removed, JSON.stringify({ version: 1, main: 'bad', extensions: null })), false)
+  assert.equal(first.read(), removed)
+  assert.equal(second.save(removed, other), true)
+  assert.equal(first.read(), other)
+})
+
+test('layout workspace snapshots survive port changes in the desktop profile store', t => {
+  const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'localreel-ws-'))
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }))
+  const first = interfaceStore(profile)
+  assert.equal(first.workspaceRead(), null)
+  const snapshot = JSON.stringify({ schema: 'localreel.workspace/v1', experiences: [] })
+  assert.equal(first.workspaceSave(snapshot), true)
+  assert.equal(interfaceStore(profile).workspaceRead(), snapshot)
+  assert.equal(first.workspaceSave('x'.repeat(256 * 1024 + 1)), false)
+  assert.equal(first.workspaceSave(42), false)
+  assert.equal(interfaceStore(profile).workspaceRead(), snapshot)
+})
 
 const root = path.join(__dirname, '..')
 

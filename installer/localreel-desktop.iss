@@ -104,9 +104,15 @@ Source: "{#LicenseFile}"; DestDir: "{app}\maintenance"; DestName: "LICENSE.rtf";
 
 #ifndef FixtureRoot
 [Icons]
-Name: "{group}\LocalReel"; Filename: "{app}\LocalReel.exe"; Tasks: startmenuicon
-Name: "{autodesktop}\LocalReel"; Filename: "{app}\LocalReel.exe"; Tasks: desktopicon
+Name: "{group}\LocalReel"; Filename: "{app}\LocalReel.exe"; IconFilename: "{app}\LocalReel.exe"; IconIndex: 0; Tasks: startmenuicon
+Name: "{autodesktop}\LocalReel"; Filename: "{app}\LocalReel.exe"; IconFilename: "{app}\LocalReel.exe"; IconIndex: 0; Tasks: desktopicon
 
+#else
+[Icons]
+Name: "{app}\fixture-menu"; Filename: "{app}\LocalReel.exe"; IconFilename: "{app}\LocalReel.exe"; IconIndex: 0
+#endif
+
+#ifndef FixtureRoot
 [Run]
 Filename: "{app}\LocalReel.exe"; Description: "{cm:LaunchProgram,LocalReel}"; Flags: nowait postinstall skipifsilent
 
@@ -197,9 +203,38 @@ begin
     RaiseException(CustomMessage('Failed'));
 end;
 
+{ Only the obsolete flat link from this installation may be removed.
+  Keep any working legacy installation, custom targets and arguments. }
+procedure CleanLegacyMenuLink;
+var
+  LinkPath, OldTarget: String;
+  Shell, Shortcut: Variant;
+begin
+#ifdef FixtureRoot
+  LinkPath := ExpandConstant('{app}\legacy.lnk');
+#else
+  LinkPath := ExpandConstant('{userprograms}\LocalReel.lnk');
+#endif
+  OldTarget := ExpandConstant('{app}\desktop\LocalReel.exe');
+  if (not FileExists(LinkPath)) or FileExists(OldTarget) then exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(LinkPath);
+    if (CompareText(Shortcut.TargetPath, OldTarget) = 0) and
+       (Shortcut.Arguments = '') then begin
+      if not DeleteFile(LinkPath) then Log('Could not remove obsolete LocalReel shortcut');
+    end;
+  except
+    Log('Could not inspect obsolete LocalReel shortcut: ' + GetExceptionMessage);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then ReleaseLease;
+  if CurStep = ssPostInstall then begin
+    CleanLegacyMenuLink;
+    ReleaseLease;
+  end;
 end;
 
 procedure DeinitializeSetup;
