@@ -119,6 +119,7 @@ if (isTrustedAppPage()) {
     pickFolder: () => ipcRenderer.invoke('localreel:pick-folder'),
     /** Ask the OS for local video files; resolves to absolute paths. */
     pickFiles: () => ipcRenderer.invoke('localreel:pick-files'),
+    background: value => ipcRenderer.invoke('localreel:background', value),
     appPaths: () => ipcRenderer.invoke('localreel:app-paths'),
     changeStorage: (key, cancel) => ipcRenderer.invoke('localreel:change-storage', key, cancel),
     toggleFullscreen: () => ipcRenderer.invoke('localreel:toggle-fullscreen'),

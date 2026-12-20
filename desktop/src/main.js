@@ -17,10 +17,11 @@
  * Start Core in the background. Only a failed launch needs a local window.
  */
 
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, Tray } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { interfaceStore } = require('./interface-store')
+const { backgroundMode } = require('./background')
 const { desktopStorage } = require('./storage')
 const { resolveAppTarget } = require('./window-target')
 const { writeFile } = require('node:fs/promises')
@@ -35,6 +36,7 @@ const shutdown = new AbortController()
 let stopping = false
 let bootWindow = null
 let appWindow = null
+let background = null
 const appWindows = new Set()
 let booting = false
 let storage = null
@@ -145,6 +147,9 @@ function createWindow(url) {
 
   void window.loadURL(url)
   appWindows.add(window)
+  window.on('close', event => {
+    background?.close(event, window, appWindows, shutdown.signal.aborted)
+  })
   window.on('closed', () => {
     appWindows.delete(window)
     if (appWindow === window) {
@@ -310,6 +315,12 @@ function wireIpc() {
       return false
     }
   }
+
+  ipcMain.handle('localreel:background', (event, value) => {
+    if (!trustedSender(event) || !background || shutdown.signal.aborted) return null
+    if (value === undefined) return background.enabled()
+    return background.set(value)
+  })
 
   const interfaces = interfaceStore(app.getPath('userData'))
   ipcMain.handle('localreel:interface-read', event => {
@@ -493,19 +504,41 @@ function scheduleUpdateChecks() {
   updateCheckTimer.unref?.()
 }
 
+function restoreWindow() {
+  if (shutdown.signal.aborted) return
+  const window = appWindow && !appWindow.isDestroyed()
+    ? appWindow
+    : BrowserWindow.getAllWindows().find(candidate => !candidate.isDestroyed())
+  if (!window) return
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+}
+
+function createTray() {
+  const zh = app.getLocale().startsWith('zh')
+  const icon = process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+  const tray = new Tray(path.join(__dirname, '..', 'build', icon))
+  try {
+    tray.setToolTip('LocalReel')
+    tray.on('click', restoreWindow)
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: zh ? '打开 LocalReel' : 'Open LocalReel', click: restoreWindow },
+      { type: 'separator' },
+      { label: zh ? '退出 LocalReel' : 'Quit LocalReel', click: () => app.quit() },
+    ]))
+    return tray
+  } catch (error) {
+    tray.destroy()
+    throw error
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    const window =
-      appWindow && !appWindow.isDestroyed()
-        ? appWindow
-        : BrowserWindow.getAllWindows().find(candidate => !candidate.isDestroyed())
-    if (window) {
-      if (window.isMinimized()) window.restore()
-      window.focus()
-    }
-  })
+  app.on('second-instance', restoreWindow)
+  app.on('activate', restoreWindow)
 
   app.whenReady().then(() => {
     // Setup holds an exclusive Windows handle during maintenance. Keep this
@@ -538,6 +571,7 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
     if (updateService) scheduleUpdateChecks()
+    background = backgroundMode(app.getPath('userData'), createTray)
     wireIpc()
     void start()
   })
@@ -549,6 +583,7 @@ if (!app.requestSingleInstanceLock()) {
   // postponed until the child exits.
   app.on('before-quit', event => {
     shutdown.abort()
+    background?.dispose()
     updateService?.dispose()
     if (!serverChild) return
     event.preventDefault()

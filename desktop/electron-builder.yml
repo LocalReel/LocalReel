@@ -19,6 +19,8 @@ directories:
 
 files:
   - src/**/*
+  - build/icon.ico
+  - build/icon.png
   - package.json
   - README.md
 
