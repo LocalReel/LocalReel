@@ -10,7 +10,7 @@
         "en": "Standard",
         "zh": "标准布局"
       },
-      "sha256": "169fb252662093b12ba6d30b46fc372fd98abbf35456db55d37ab3eb8cefd5d4"
+      "sha256": "af8cc6d29c25e084444ab3e7a19ed935140e253bc0587384cb02b7c5b5e750fb"
     },
     {
       "id": "localreel.library",
@@ -20,7 +20,7 @@
         "en": "Library first",
         "zh": "媒体库优先"
       },
-      "sha256": "83f017814a37d14e85aa489a5fd0c7d336b9feda0890542abe3c372a2706bacc"
+      "sha256": "d802fda98c2173d88875438eeeb5331ef03152db4ab02d16e94d6e63383cd732"
     },
     {
       "id": "localreel.reels",
@@ -30,7 +30,7 @@
         "en": "Reels first",
         "zh": "短片优先"
       },
-      "sha256": "c65b5761a6c52096eba296a15fa2639a358f833b22f9f76bc454a987a5fbd697"
+      "sha256": "dda79cd0c4f61e139e825a64e582bd52121090752573a3865730cb83fab3de91"
     },
     {
       "id": "localreel.extensions",
@@ -40,7 +40,7 @@
         "en": "Extension center",
         "zh": "扩展中心"
       },
-      "sha256": "be19164cb148d5d778dbd35a7c999c6128033a93c639fb33d667b7dc45d44817"
+      "sha256": "161f5c93eaf50ea8c825d63e4d444fc8cfc34851843cd622187bbdde0ff07233"
     }
   ]
 }

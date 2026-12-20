@@ -8,5 +8,26 @@
     "reels",
     "settings"
   ],
-  "start": "home"
+  "start": "home",
+  "pages": {
+    "home": {
+      "sections": ["continue", "shows", "newest", "reels"],
+      "desktopSections": ["spotlight", "continue", "recent"]
+    },
+    "library": {
+      "sections": ["header", "filters", "results"]
+    },
+    "reels": {
+      "sections": ["feed", "navigation"]
+    },
+    "settings": {
+      "sections": ["playback", "appearance", "shortcuts", "account", "about"]
+    },
+    "show": {
+      "sections": ["details", "episodes"]
+    },
+    "watch": {
+      "sections": ["player", "meta", "rail"]
+    }
+  }
 }

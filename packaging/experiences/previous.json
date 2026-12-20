@@ -1,0 +1,320 @@
+[
+  {
+    "id": "localreel.standard",
+    "slot": "main",
+    "preinstall": true,
+    "name": {
+      "en": "Standard",
+      "zh": "标准布局"
+    },
+    "version": "0.1.0",
+    "digest": "169fb252662093b12ba6d30b46fc372fd98abbf35456db55d37ab3eb8cefd5d4",
+    "web": {
+      "id": "localreel.standard.web",
+      "routes": [
+        "home",
+        "library",
+        "show",
+        "watch",
+        "reels",
+        "settings"
+      ],
+      "start": "home"
+    },
+    "android": {
+      "schema": "localreel.experience/v1",
+      "id": "localreel.standard.android",
+      "api": 1,
+      "tabs": [
+        {
+          "key": "library",
+          "page": "library",
+          "label": {
+            "en": "Library",
+            "zh": "媒体库"
+          },
+          "icon": "library",
+          "order": 10
+        },
+        {
+          "key": "profile",
+          "page": "settings",
+          "label": {
+            "en": "Settings",
+            "zh": "设置"
+          },
+          "icon": "settings",
+          "order": 30
+        }
+      ]
+    }
+  },
+  {
+    "id": "localreel.library",
+    "slot": "main",
+    "preinstall": false,
+    "name": {
+      "en": "Library first",
+      "zh": "媒体库优先"
+    },
+    "version": "0.1.0",
+    "digest": "83f017814a37d14e85aa489a5fd0c7d336b9feda0890542abe3c372a2706bacc",
+    "web": {
+      "id": "localreel.library.web",
+      "routes": [
+        "home",
+        "library",
+        "show",
+        "watch",
+        "reels",
+        "settings"
+      ],
+      "start": "library"
+    },
+    "android": {
+      "schema": "localreel.experience/v1",
+      "id": "localreel.library.android",
+      "api": 1,
+      "capabilities": [
+        "media.read",
+        "state.read"
+      ],
+      "pages": {
+        "browse": {
+          "title": {
+            "en": "Browse",
+            "zh": "浏览"
+          },
+          "node": {
+            "type": "column",
+            "style": {
+              "gap": "md",
+              "grow": true
+            },
+            "children": [
+              {
+                "type": "search",
+                "props": {
+                  "placeholder": "library.search"
+                }
+              },
+              {
+                "type": "chips",
+                "props": {
+                  "options": [
+                    "all",
+                    "continue",
+                    "favorites"
+                  ]
+                }
+              },
+              {
+                "type": "grid",
+                "bind": "library.media",
+                "style": {
+                  "columns": 2,
+                  "gap": "md"
+                }
+              }
+            ]
+          }
+        },
+        "preferences": {
+          "title": {
+            "en": "Preferences",
+            "zh": "偏好设置"
+          },
+          "node": {
+            "type": "column",
+            "style": {
+              "gap": "md",
+              "grow": true
+            },
+            "children": [
+              {
+                "type": "section",
+                "text": {
+                  "en": "Playback defaults",
+                  "zh": "播放默认值"
+                },
+                "children": [
+                  {
+                    "type": "settingsList"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "settings": [
+        {
+          "key": "autoNext",
+          "kind": "toggle",
+          "label": {
+            "en": "Autoplay next",
+            "zh": "自动下一集"
+          },
+          "pref": "autoNext"
+        },
+        {
+          "key": "keepAwake",
+          "kind": "toggle",
+          "label": {
+            "en": "Keep screen awake",
+            "zh": "保持屏幕常亮"
+          },
+          "pref": "keepAwake"
+        },
+        {
+          "key": "compatible",
+          "kind": "toggle",
+          "label": {
+            "en": "Compatibility playback",
+            "zh": "兼容播放"
+          },
+          "pref": "compatible"
+        },
+        {
+          "key": "watchMuted",
+          "kind": "toggle",
+          "label": {
+            "en": "Start videos muted",
+            "zh": "视频默认静音"
+          },
+          "pref": "watchMuted"
+        }
+      ],
+      "tabs": [
+        {
+          "key": "browse",
+          "page": "browse",
+          "label": {
+            "en": "Browse",
+            "zh": "浏览"
+          },
+          "icon": "search",
+          "order": 5
+        },
+        {
+          "key": "library",
+          "page": "library",
+          "label": {
+            "en": "Library",
+            "zh": "媒体库"
+          },
+          "icon": "library",
+          "order": 10
+        },
+        {
+          "key": "profile",
+          "page": "profile",
+          "label": {
+            "en": "Me",
+            "zh": "我的"
+          },
+          "icon": "user",
+          "order": 30
+        },
+        {
+          "key": "preferences",
+          "page": "preferences",
+          "label": {
+            "en": "Preferences",
+            "zh": "偏好设置"
+          },
+          "icon": "settings",
+          "order": 20
+        }
+      ],
+      "startup": {
+        "mode": "page",
+        "page": "browse",
+        "fallback": "library"
+      }
+    }
+  },
+  {
+    "id": "localreel.reels",
+    "slot": "main",
+    "preinstall": false,
+    "name": {
+      "en": "Reels first",
+      "zh": "短片优先"
+    },
+    "version": "0.1.0",
+    "digest": "c65b5761a6c52096eba296a15fa2639a358f833b22f9f76bc454a987a5fbd697",
+    "web": {
+      "id": "localreel.reels.web",
+      "routes": [
+        "reels",
+        "show",
+        "watch",
+        "settings"
+      ],
+      "start": "reels"
+    },
+    "android": {
+      "schema": "localreel.experience/v1",
+      "id": "localreel.reels.android",
+      "api": 1,
+      "tabs": [
+        {
+          "key": "library",
+          "page": "library",
+          "label": {
+            "en": "Library",
+            "zh": "媒体库"
+          },
+          "icon": "library",
+          "order": 10
+        },
+        {
+          "key": "profile",
+          "page": "settings",
+          "label": {
+            "en": "Settings",
+            "zh": "设置"
+          },
+          "icon": "settings",
+          "order": 30
+        }
+      ]
+    }
+  },
+  {
+    "id": "localreel.extensions",
+    "slot": "extensions",
+    "preinstall": true,
+    "name": {
+      "en": "Extension center",
+      "zh": "扩展中心"
+    },
+    "version": "0.1.0",
+    "digest": "be19164cb148d5d778dbd35a7c999c6128033a93c639fb33d667b7dc45d44817",
+    "web": {
+      "id": "localreel.extensions.web",
+      "routes": [
+        "plugins",
+        "plugin"
+      ]
+    },
+    "android": {
+      "schema": "localreel.experience/v1",
+      "id": "localreel.extensions.android",
+      "api": 1,
+      "tabs": [
+        {
+          "key": "extensions",
+          "page": "extensions",
+          "label": {
+            "en": "Extensions",
+            "zh": "扩展"
+          },
+          "icon": "menu",
+          "order": 20
+        }
+      ]
+    }
+  }
+]

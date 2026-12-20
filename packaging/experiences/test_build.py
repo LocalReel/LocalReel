@@ -24,6 +24,52 @@ class DistributionTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 validate_web(data, slot)
 
+    def test_web_pages_declare_only_host_rendered_sections(self):
+        main = {"id": "p", "routes": ["home", "library", "reels", "settings", "show", "watch"], "start": "home"}
+        validate_web({**main, "pages": {"home": {
+            "sections": ["continue", "shows", "newest", "reels"],
+            "desktopSections": ["spotlight", "continue", "recent"],
+        }, "settings": {
+            "sections": ["playback", "appearance", "shortcuts", "account", "about"],
+        }, "library": {"sections": ["header", "filters", "results"]},
+        "reels": {"sections": ["feed", "navigation"]},
+        "show": {"sections": ["details", "episodes"]}, "watch": {"sections": ["player", "meta"]}}}, "main")
+        validate_web({"id": "e", "routes": ["plugins", "plugin"], "pages": {
+            "plugins": {"sections": ["installed", "trust", "experiences", "collections"]},
+        }}, "extensions")
+        for slot, data in [
+            ("main", {**main, "pages": {}}),
+            ("main", {**main, "pages": {"settings": {"sections": []}}}),
+            ("main", {**main, "pages": {"settings": {"sections": ["playback", "playback"]}}}),
+            ("main", {**main, "pages": {"settings": {"sections": ["scripts"]}}}),
+            ("main", {**main, "pages": {"settings": {"sections": ["installed"]}}}),
+            ("main", {**main, "pages": {"library": {"sections": ["grid"]}}}),
+            ("main", {**main, "pages": {"settings": {"sections": ["playback"], "script": "x"}}}),
+            ("main", {**main, "pages": {"watch": {"sections": ["meta", "rail"]}}}),
+            ("main", {**main, "pages": {"watch": {"sections": ["player", "unknown"]}}}),
+            ("main", {**main, "pages": {"show": {"sections": ["thumbnails"]}}}),
+            ("main", {**main, "pages": {"show": {"sections": []}}}),
+            ("main", {**main, "pages": {"home": {"sections": ["continue"]}}}),
+            ("main", {**main, "pages": {"home": {
+                "sections": ["continue"], "desktopSections": ["shows"],
+            }}}),
+            ("main", {**main, "pages": {"home": {
+                "sections": ["spotlight"], "desktopSections": ["spotlight"],
+            }}}),
+            ("main", {**main, "pages": {"library": {"sections": ["folders"]}}}),
+            ("main", {**main, "pages": {"library": {"sections": []}}}),
+            ("main", {**main, "pages": {"reels": {"sections": ["navigation"]}}}),
+            ("main", {**main, "pages": {"reels": {"sections": ["feed", "autoplay"]}}}),
+            ("extensions", {"id": "e", "routes": ["plugins"], "pages": {
+                "plugins": {"sections": ["playback"]},
+            }}),
+            ("extensions", {"id": "e", "routes": ["plugins"], "pages": {
+                "plugin": {"sections": ["details"]},
+            }}),
+        ]:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                validate_web(data, slot)
+
     def test_cli_build_and_tamper(self):
         cli = os.environ.get("LOCALREEL_PLUGIN_CLI", "localreel-plugin-cli")
         with tempfile.TemporaryDirectory() as tmp:

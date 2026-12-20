@@ -6,5 +6,19 @@
     "watch",
     "settings"
   ],
-  "start": "reels"
+  "start": "reels",
+  "pages": {
+    "reels": {
+      "sections": ["feed", "navigation"]
+    },
+    "settings": {
+      "sections": ["playback", "appearance", "shortcuts", "account", "about"]
+    },
+    "show": {
+      "sections": ["details", "episodes"]
+    },
+    "watch": {
+      "sections": ["player", "meta", "rail"]
+    }
+  }
 }

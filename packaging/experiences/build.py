@@ -10,6 +10,18 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
+WEB_PAGE_SECTIONS = {
+    "home": ("continue", "shows", "newest", "reels"),
+    "library": ("header", "filters", "results"),
+    "reels": ("feed", "navigation"),
+    "settings": ("playback", "appearance", "shortcuts", "account", "about"),
+    "show": ("details", "episodes"),
+    "watch": ("player", "meta", "rail"),
+    "plugins": ("installed", "trust", "experiences", "collections"),
+}
+WEB_PAGE_DESKTOP_SECTIONS = {
+    "home": ("spotlight", "continue", "recent"),
+}
 
 
 def digest(data):
@@ -82,17 +94,48 @@ def read_catalog(cli, artifact, item, release):
 
 
 def validate_web(doc, slot):
-    # A release entry may only select existing routes. Never load scripts or URLs.
+    # A release entry may only select existing routes and host-rendered page
+    # sections. Never load scripts or URLs. Older packages without `pages` stay
+    # valid and keep the host's complete page.
     main = slot == "main"
     fields = {"id", "routes", "start"} if main else {"id", "routes"}
     allowed = {"home", "library", "show", "watch", "reels", "settings"} if main else {"plugins", "plugin"}
     routes = doc.get("routes")
-    if (set(doc) != fields or not isinstance(routes, list) or not routes
+    pages_allowed = {"home", "library", "reels", "settings", "show", "watch"} if main else {"plugins"}
+    if (not set(doc) >= fields or not set(doc) <= fields | {"pages"}
+            or not isinstance(routes, list) or not routes
             or not all(isinstance(route, str) and route in allowed for route in routes)
             or len(set(routes)) != len(routes)):
         raise ValueError("Invalid web experience routes")
     if main and (doc["start"] not in ("home", "library", "reels") or doc["start"] not in routes):
         raise ValueError("Invalid web start route")
+    if "pages" in doc:
+        pages = doc["pages"]
+        if not isinstance(pages, dict) or not pages:
+            raise ValueError("Invalid web experience pages")
+        for page, declaration in pages.items():
+            fields = {"sections", "desktopSections"} if page == "home" else {"sections"}
+            if (page not in routes or page not in pages_allowed
+                    or not isinstance(declaration, dict) or set(declaration) != fields):
+                raise ValueError("Invalid web experience page")
+            sections = declaration["sections"]
+            if (not isinstance(sections, list) or not sections
+                    or not all(isinstance(section, str) and section in WEB_PAGE_SECTIONS[page]
+                               for section in sections)
+                    or len(set(sections)) != len(sections)):
+                raise ValueError("Invalid web experience page sections")
+            if page == "watch" and "player" not in sections:
+                raise ValueError("A watch page must keep its player section")
+            if page == "reels" and "feed" not in sections:
+                raise ValueError("A reels page must keep its feed section")
+            if page == "home":
+                desktop = declaration["desktopSections"]
+                allowed_desktop = WEB_PAGE_DESKTOP_SECTIONS["home"]
+                if (not isinstance(desktop, list) or not desktop
+                        or not all(isinstance(section, str) and section in allowed_desktop
+                                   for section in desktop)
+                        or len(set(desktop)) != len(desktop)):
+                    raise ValueError("Invalid web experience desktop page sections")
 
 
 def main():
@@ -120,7 +163,8 @@ def main():
     vendor = args.out / "experiences"
     vendor.mkdir()
     (vendor / "catalog.json").write_bytes(encode(entries))
-    (vendor / "selection.ts").write_bytes((ROOT / "selection.ts").read_bytes())
+    for shared in ("selection.ts", "flow.ts", "previous.json"):
+        (vendor / shared).write_bytes((ROOT / shared).read_bytes())
 
 
 if __name__ == "__main__":

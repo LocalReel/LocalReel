@@ -3,5 +3,10 @@
   "routes": [
     "plugins",
     "plugin"
-  ]
+  ],
+  "pages": {
+    "plugins": {
+      "sections": ["installed", "trust", "experiences", "collections"]
+    }
+  }
 }

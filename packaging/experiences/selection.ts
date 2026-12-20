@@ -38,3 +38,22 @@ export function choose(state: Selection | null, slot: Slot, digest: string | nul
   const empty: Selection = { version: 1, main: null, extensions: null }
   return { ...(state ?? empty), [slot]: digest }
 }
+
+/**
+ * A device owns its release packages even on a server with no published UI.
+ * Keep the exact previously installed document while its digest is selected.
+ * Only the release can supply defaults. A remote-only selection disappears
+ * when withdrawn and requires an explicit choice in recovery.
+ */
+export function deviceCatalog<T extends Bundle & { id: string }>(
+  installed: readonly T[], previous: readonly T[], published: readonly T[], choice?: Selection | null,
+): T[] {
+  const local = installed.map(item => previous.find(old =>
+    old.id === item.id && old.slot === item.slot &&
+    old.digest === (item.slot === 'main' ? choice?.main : choice?.extensions),
+  ) ?? item)
+  const reserved = new Set([...installed, ...previous].map(item => item.id))
+  const digests = new Set([...installed, ...previous].map(item => item.digest))
+  const extras = published.filter(item => !reserved.has(item.id) && !digests.has(item.digest))
+  return [...local, ...extras.map(item => ({ ...item, preinstall: false }))]
+}
